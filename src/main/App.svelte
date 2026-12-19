@@ -10,6 +10,7 @@
   import Training from './pages/Training.svelte';
   import DryEye from './pages/DryEye.svelte';
   import Screen from './pages/Screen.svelte';
+  import Workspace from './pages/Workspace.svelte';
 
   let page = $state<Page>('overview');
   let snap = $state<Snapshot | null>(null);
@@ -34,6 +35,8 @@
     const unlisten: (() => void)[] = [];
     (async () => {
       [snap, settings] = await Promise.all([getSnapshot(), getSettings()]);
+      // First run: start with the workspace checkup.
+      if (!settings.workspaceDone) page = 'workspace';
       await refreshToday();
       unlisten.push(await onSnapshot((s) => (snap = s)));
       unlisten.push(await onTodayChanged(refreshToday));
@@ -61,6 +64,8 @@
         <DryEye {settings} {update} />
       {:else if settings && page === 'screen'}
         <Screen {settings} {update} />
+      {:else if settings && page === 'workspace'}
+        <Workspace {settings} {update} />
       {:else if settings && page === 'general'}
         <General {settings} {update} />
       {/if}

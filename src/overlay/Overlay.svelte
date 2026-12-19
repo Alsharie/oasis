@@ -6,6 +6,7 @@
     getLongBreakRoutine,
     getSettings,
     getSnapshot,
+    getToday,
     onSnapshot,
     postpone,
     skip,
@@ -15,6 +16,7 @@
   import { stepAt } from '$lib/exercises/paths';
   import { playChime } from '$lib/chime';
   import { formatClock } from '$lib/format';
+  import { postureTip } from '$lib/posture';
   import { createHold } from '$lib/holdKey';
   import type { Exercise, Snapshot, Step } from '$lib/types';
 
@@ -32,6 +34,7 @@
   let reduceMotion = $state(false);
   let seen = $state<Exercise[]>([]);
   let routine = $state<Step[]>([]);
+  let tip = $state<string | null>(null);
   let routineDone = false;
   let endChimed = false;
 
@@ -85,6 +88,7 @@
       reduceMotion = settings.reduceMotion;
       seen = settings.seenExercises;
       if (snap?.breakKind === 'long') routine = await getLongBreakRoutine();
+      if (snap?.breakKind === 'short' && settings.postureNudges) tip = postureTip((await getToday()).summary.taken);
       if (sounds && primary) playChime('start');
       unlisten = await onSnapshot(onSnap);
     })();
@@ -108,6 +112,7 @@
     <div class="dot"></div>
     <h1>{copy.title}</h1>
     <p class="sub">{copy.sub}</p>
+    {#if tip}<p class="tip">{tip}</p>{/if}
   {/if}
   <div class="clock" class:compact={!!current}>{formatClock(left)}</div>
   <div class="bar"><i style="width: {progress * 100}%"></i></div>
@@ -172,6 +177,12 @@
   .routine {
     width: min(1100px, 90vw);
     height: 58vh;
+  }
+  .tip {
+    margin: 4px 0 0;
+    font-size: 14px;
+    color: var(--accent-hi);
+    opacity: 0.85;
   }
   .step-count {
     margin: 0;
