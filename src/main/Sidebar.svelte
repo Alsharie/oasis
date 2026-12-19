@@ -9,7 +9,7 @@
 </script>
 
 <nav>
-  <div class="brand">👁 EyeGuard</div>
+  <div class="brand">✦ Blinkwell</div>
   {#each items as it (it.id)}
     <button class:on={page === it.id} onclick={() => onselect(it.id)}>
       <span>{it.icon}</span>{it.label}

@@ -1,12 +1,12 @@
 [package]
-name = "eyeguard"
+name = "blinkwell"
 version = "0.1.0"
-description = "EyeGuard — eye care for long screen days"
-authors = ["EyeGuard"]
+description = "Blinkwell — eye care for long screen days"
+authors = ["Blinkwell"]
 edition = "2024"
 
 [lib]
-name = "eyeguard_lib"
+name = "blinkwell_lib"
 crate-type = ["staticlib", "cdylib", "rlib"]
 
 [build-dependencies]

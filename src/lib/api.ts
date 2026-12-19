@@ -2,7 +2,7 @@ import { invoke } from '@tauri-apps/api/core';
 import { listen } from '@tauri-apps/api/event';
 import type { Settings, Snapshot, TodayStats } from './types';
 
-export const SNAPSHOT_EVENT = 'eyeguard://snapshot';
+export const SNAPSHOT_EVENT = 'blinkwell://snapshot';
 
 export const getSnapshot = () => invoke<Snapshot>('get_snapshot');
 export const getSettings = () => invoke<Settings>('get_settings');

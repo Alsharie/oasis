@@ -54,7 +54,7 @@
         <General {settings} {update} />
       {/if}
     </div>
-    <footer>EyeGuard gives general guidance and is not a medical device.</footer>
+    <footer>Blinkwell gives general guidance and is not a medical device.</footer>
   </main>
 </div>
 

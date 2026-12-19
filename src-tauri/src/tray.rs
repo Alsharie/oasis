@@ -74,7 +74,7 @@ pub fn build(app: &AppHandle) -> tauri::Result<()> {
     let ptm = MenuItem::with_id(app, "pause_tomorrow", "Until tomorrow", true, None::<&str>)?;
     let pause = Submenu::with_items(app, "Pause", true, &[&p30, &p60, &ptm])?;
     let resume = MenuItem::with_id(app, "resume", "Resume", false, None::<&str>)?;
-    let open = MenuItem::with_id(app, "open", "Open EyeGuard", true, None::<&str>)?;
+    let open = MenuItem::with_id(app, "open", "Open Blinkwell", true, None::<&str>)?;
     let quit = MenuItem::with_id(app, "quit", "Quit", true, None::<&str>)?;
     let menu = Menu::with_items(
         app,
@@ -96,7 +96,7 @@ pub fn build(app: &AppHandle) -> tauri::Result<()> {
 
     let tray = TrayIconBuilder::with_id("main")
         .icon(active_icon.clone())
-        .tooltip("EyeGuard")
+        .tooltip("Blinkwell")
         .menu(&menu)
         .show_menu_on_left_click(false)
         .on_menu_event(|app, ev| {
@@ -160,7 +160,7 @@ pub fn update(app: &AppHandle, snap: &Snapshot) {
     let _ = app.run_on_main_thread(move || {
         if let Some(text) = delta.text {
             let _ = status.set_text(&text);
-            let _ = tray.set_tooltip(Some(format!("EyeGuard — {text}")));
+            let _ = tray.set_tooltip(Some(format!("Blinkwell — {text}")));
         }
         if let Some(paused) = delta.paused {
             let _ = tray.set_icon(Some(if paused { paused_icon } else { active }));

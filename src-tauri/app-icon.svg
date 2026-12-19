@@ -1,0 +1,45 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1024" height="1024" viewBox="0 0 1024 1024">
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#13233f"/>
+      <stop offset="1" stop-color="#070d1a"/>
+    </linearGradient>
+    <radialGradient id="halo" cx="0.5" cy="0.5" r="0.5">
+      <stop offset="0" stop-color="#2dd4bf" stop-opacity="0.55"/>
+      <stop offset="0.6" stop-color="#2dd4bf" stop-opacity="0.12"/>
+      <stop offset="1" stop-color="#2dd4bf" stop-opacity="0"/>
+    </radialGradient>
+    <radialGradient id="iris" cx="0.42" cy="0.38" r="0.7">
+      <stop offset="0" stop-color="#99f6e4"/>
+      <stop offset="0.45" stop-color="#2dd4bf"/>
+      <stop offset="1" stop-color="#0f766e"/>
+    </radialGradient>
+    <linearGradient id="lid" x1="0" y1="0" x2="1" y2="0">
+      <stop offset="0" stop-color="#5eead4"/>
+      <stop offset="1" stop-color="#a78bfa"/>
+    </linearGradient>
+    <filter id="glow" x="-30%" y="-30%" width="160%" height="160%">
+      <feGaussianBlur stdDeviation="14" result="b"/>
+      <feMerge><feMergeNode in="b"/><feMergeNode in="SourceGraphic"/></feMerge>
+    </filter>
+  </defs>
+
+  <!-- tile -->
+  <rect x="32" y="32" width="960" height="960" rx="216" fill="url(#bg)"/>
+  <rect x="32" y="32" width="960" height="960" rx="216" fill="none" stroke="#ffffff" stroke-opacity="0.06" stroke-width="4"/>
+
+  <!-- soft glow behind the eye -->
+  <circle cx="512" cy="520" r="330" fill="url(#halo)"/>
+
+  <!-- eye outline (almond) -->
+  <path d="M168 520 C 300 330, 724 330, 856 520 C 724 710, 300 710, 168 520 Z"
+        fill="#0b1220" fill-opacity="0.55" stroke="url(#lid)" stroke-width="44" stroke-linejoin="round" filter="url(#glow)"/>
+
+  <!-- iris + pupil -->
+  <circle cx="512" cy="520" r="128" fill="url(#iris)" filter="url(#glow)"/>
+  <circle cx="512" cy="520" r="54" fill="#042f2e"/>
+  <circle cx="478" cy="484" r="22" fill="#f0fdfa" fill-opacity="0.9"/>
+
+  <!-- small sparkle: "well" -->
+  <path d="M790 250 l14 38 38 14 -38 14 -14 38 -14 -38 -38 -14 38 -14 z" fill="#ccfbf1" fill-opacity="0.9"/>
+</svg>

@@ -1,8 +1,8 @@
 {
   "$schema": "https://schema.tauri.app/config/2",
-  "productName": "EyeGuard",
+  "productName": "Blinkwell",
   "version": "0.1.0",
-  "identifier": "com.eyeguard.app",
+  "identifier": "com.blinkwell.app",
   "build": {
     "beforeDevCommand": "pnpm dev",
     "devUrl": "http://localhost:1420",
@@ -13,7 +13,7 @@
     "windows": [
       {
         "label": "main",
-        "title": "EyeGuard",
+        "title": "Blinkwell",
         "width": 900,
         "height": 620,
         "minWidth": 760,

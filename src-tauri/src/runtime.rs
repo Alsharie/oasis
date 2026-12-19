@@ -9,7 +9,7 @@ use std::time::Duration as StdDuration;
 use tauri::{AppHandle, Emitter, Manager};
 use tauri_plugin_notification::NotificationExt;
 
-pub const SNAPSHOT_EVENT: &str = "eyeguard://snapshot";
+pub const SNAPSHOT_EVENT: &str = "blinkwell://snapshot";
 
 pub fn spawn(app: AppHandle) {
     std::thread::spawn(move || {
@@ -41,7 +41,7 @@ pub fn apply_events(app: &AppHandle, events: Vec<EngineEvent>) {
             }
             EngineEvent::IdleBreak(kind) => record(&st, now, kind, Outcome::Taken),
             EngineEvent::HeadsUp(_) => {
-                let _ = app.notification().builder().title("EyeGuard").body("Break in 30 seconds").show();
+                let _ = app.notification().builder().title("Blinkwell").body("Break in 30 seconds").show();
             }
         }
     }
