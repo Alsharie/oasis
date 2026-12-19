@@ -1,0 +1,114 @@
+<h2>How should Settings be laid out?</h2>
+<p class="subtitle">Both in the Calm Night style you picked, showing the "Breaks" settings. Click the one you prefer.</p>
+
+<style>
+  .cn{font-family:'Segoe UI',system-ui,sans-serif;background:#0f172a;color:#e2e8f0;border:1px solid #1e293b;border-radius:14px;overflow:hidden;font-size:12px}
+  .cn-top{display:flex;justify-content:space-between;align-items:center;padding:10px 14px;border-bottom:1px solid #1e293b}
+  .cn-side{width:150px;background:#0b1220;padding:10px 8px;display:flex;flex-direction:column;gap:2px;border-right:1px solid #1e293b}
+  .cn-side div{padding:7px 10px;border-radius:8px;color:#94a3b8;display:flex;gap:8px;align-items:center}
+  .cn-side .on{background:#134e4a55;color:#5eead4}
+  .cn-main{flex:1;padding:14px 16px;display:flex;flex-direction:column;gap:10px}
+  .cn-h{font-size:15px;font-weight:600}
+  .cn-card{background:#1e293b;border-radius:10px;padding:10px 12px;display:flex;flex-direction:column;gap:9px}
+  .cn-card .lbl{font-size:10px;text-transform:uppercase;letter-spacing:.06em;color:#64748b}
+  .cn-row{display:flex;justify-content:space-between;align-items:center;gap:10px}
+  .cn-row .sub{color:#64748b;font-size:10px}
+  .cn-slider{width:110px;height:4px;background:#334155;border-radius:4px;position:relative}
+  .cn-slider i{position:absolute;left:0;top:0;height:100%;background:#2dd4bf;border-radius:4px}
+  .cn-slider b{position:absolute;top:-4px;width:12px;height:12px;border-radius:50%;background:#5eead4;box-shadow:0 0 8px #2dd4bf}
+  .cn-val{color:#5eead4;font-weight:600;min-width:52px;text-align:right}
+  .cn-tog{width:30px;height:16px;border-radius:9px;background:#2dd4bf;position:relative;flex-shrink:0}
+  .cn-tog::after{content:'';position:absolute;right:2px;top:2px;width:12px;height:12px;border-radius:50%;background:#042f2e}
+  .cn-tog.off{background:#334155}
+  .cn-tog.off::after{left:2px;right:auto;background:#94a3b8}
+  .cn-seg{display:flex;background:#0f172a;border-radius:8px;padding:2px;font-size:10px}
+  .cn-seg span{padding:4px 8px;border-radius:6px;color:#94a3b8}
+  .cn-seg .on{background:#2dd4bf;color:#042f2e;font-weight:600}
+  .cn-chip{padding:6px 10px;border-radius:999px;background:#1e293b;color:#94a3b8;white-space:nowrap}
+  .cn-chip.on{background:#2dd4bf;color:#042f2e;font-weight:600}
+</style>
+
+<div class="cards">
+
+  <!-- Option 1: Sidebar -->
+  <div class="card" data-choice="sidebar" onclick="toggleSelect(this)">
+    <div class="card-image" style="padding:12px;background:#020617">
+      <div class="cn">
+        <div class="cn-top"><span style="font-weight:600">👁 EyeGuard · Settings</span><span style="color:#64748b">✕</span></div>
+        <div style="display:flex;height:360px">
+          <div class="cn-side">
+            <div>🏠 Overview</div>
+            <div class="on">⏱ Breaks</div>
+            <div>🎯 Eye training</div>
+            <div>💧 Dry eye</div>
+            <div>🌙 Screen &amp; light</div>
+            <div>🪑 Workspace</div>
+            <div>🩺 Eye health</div>
+            <div>🎨 Appearance</div>
+            <div>⚙ General</div>
+          </div>
+          <div class="cn-main">
+            <div class="cn-h">Breaks</div>
+            <div class="cn-card">
+              <div class="lbl">Short break · 20-20-20</div>
+              <div class="cn-row"><span>Every</span><div class="cn-slider"><i style="width:40%"></i><b style="left:38%"></b></div><span class="cn-val">20 min</span></div>
+              <div class="cn-row"><span>Lasts</span><div class="cn-slider"><i style="width:30%"></i><b style="left:28%"></b></div><span class="cn-val">20 sec</span></div>
+            </div>
+            <div class="cn-card">
+              <div class="lbl">Long break · with training</div>
+              <div class="cn-row"><span>Every</span><div class="cn-slider"><i style="width:55%"></i><b style="left:53%"></b></div><span class="cn-val">60 min</span></div>
+              <div class="cn-row"><span>Lasts</span><div class="cn-slider"><i style="width:35%"></i><b style="left:33%"></b></div><span class="cn-val">5 min</span></div>
+            </div>
+            <div class="cn-card">
+              <div class="lbl">Overlay</div>
+              <div class="cn-row"><span>Postpones allowed in a row</span><div class="cn-seg"><span>0</span><span>1</span><span class="on">2</span><span>3</span></div></div>
+              <div class="cn-row"><div>Pause when I'm away<div class="sub">Idle time counts as a break</div></div><div class="cn-tog"></div></div>
+              <div class="cn-row"><div>Don't interrupt full-screen apps &amp; calls</div><div class="cn-tog"></div></div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+    <div class="card-body">
+      <h3>1 · Sidebar sections (like Windows Settings)</h3>
+      <p>Each topic has its own page. Scales well as features grow in version 2. <b>My pick</b> — there are a lot of settings.</p>
+    </div>
+  </div>
+
+  <!-- Option 2: Single scroll with chips -->
+  <div class="card" data-choice="single-page" onclick="toggleSelect(this)">
+    <div class="card-image" style="padding:12px;background:#020617">
+      <div class="cn">
+        <div class="cn-top"><span style="font-weight:600">👁 EyeGuard · Settings</span><span style="color:#64748b">✕</span></div>
+        <div style="display:flex;gap:6px;padding:10px 14px;overflow:hidden;border-bottom:1px solid #1e293b;font-size:11px">
+          <span class="cn-chip on">Breaks</span><span class="cn-chip">Training</span><span class="cn-chip">Dry eye</span><span class="cn-chip">Screen</span><span class="cn-chip">Workspace</span><span class="cn-chip">Health</span>
+        </div>
+        <div class="cn-main" style="height:313px;overflow:hidden">
+          <div class="cn-card">
+            <div class="lbl">Breaks</div>
+            <div class="cn-row"><span>Short break every</span><div class="cn-slider"><i style="width:40%"></i><b style="left:38%"></b></div><span class="cn-val">20 min</span></div>
+            <div class="cn-row"><span>Long break every</span><div class="cn-slider"><i style="width:55%"></i><b style="left:53%"></b></div><span class="cn-val">60 min</span></div>
+            <div class="cn-row"><span>Postpones allowed</span><div class="cn-seg"><span>0</span><span>1</span><span class="on">2</span><span>3</span></div></div>
+            <div class="cn-row"><span>Pause when I'm away</span><div class="cn-tog"></div></div>
+          </div>
+          <div class="cn-card">
+            <div class="lbl">Eye training</div>
+            <div class="cn-row"><span>Mini routine in long breaks</span><div class="cn-tog"></div></div>
+            <div class="cn-row"><span>Daily 5-min session reminder</span><div class="cn-tog off"></div></div>
+            <div class="cn-row"><span>Difficulty</span><div class="cn-seg"><span>Easy</span><span class="on">Auto</span><span>Hard</span></div></div>
+          </div>
+          <div class="cn-card">
+            <div class="lbl">Dry eye</div>
+            <div class="cn-row"><span>Blink reminders</span><div class="cn-tog"></div></div>
+            <div class="cn-row"><span>Water reminder</span><div class="cn-tog off"></div></div>
+          </div>
+        </div>
+      </div>
+    </div>
+    <div class="card-body">
+      <h3>2 · One scrolling page</h3>
+      <p>Everything on one page; the chips jump to a section. Quicker to skim, but gets long once version 2 features arrive.</p>
+    </div>
+  </div>
+
+</div>
