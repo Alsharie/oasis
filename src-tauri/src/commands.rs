@@ -12,6 +12,7 @@ use serde::Serialize;
 use std::sync::Arc;
 use tauri::{AppHandle, Emitter, Manager, WebviewUrl, WebviewWindowBuilder};
 use tauri_plugin_autostart::ManagerExt;
+use tauri_plugin_notification::NotificationExt;
 
 #[derive(Serialize)]
 #[serde(rename_all = "camelCase")]
@@ -53,6 +54,13 @@ pub fn get_settings(app: AppHandle) -> Settings {
 
 #[tauri::command]
 pub fn save_settings(app: AppHandle, settings: Settings) -> Settings {
+    let current = st(&app).settings.lock().unwrap().clone();
+    apply_settings(&app, settings::keep_backend_fields(settings, &current))
+}
+
+/// Store, persist and apply settings everywhere (engine, autostart, windows).
+fn apply_settings(app: &AppHandle, settings: Settings) -> Settings {
+    let app = app.clone();
     let s = settings.sanitized();
     let state = st(&app);
     if let Err(e) = settings::save(&state.settings_path, &s) {
@@ -76,7 +84,7 @@ pub fn export_csv(app: AppHandle, path: String) -> Result<(), String> {
 #[tauri::command]
 pub fn reset_all_data(app: AppHandle) -> Result<Settings, String> {
     st(&app).history.lock().unwrap().clear_all().map_err(|e| e.to_string())?;
-    let s = save_settings(app.clone(), Settings::default());
+    let s = apply_settings(&app, Settings::default());
     let _ = app.emit(TODAY_EVENT, ());
     Ok(s)
 }
@@ -232,7 +240,17 @@ pub fn submit_checkin(app: AppHandle, score: u8, symptoms: Vec<String>) -> Resul
         .record_checkin(now_secs() as i64, score, &symptoms)
         .map_err(|e| e.to_string())?;
     let _ = app.emit(TODAY_EVENT, ());
-    Ok(CheckinResult { red_flag: crate::checkin::has_red_flag(&symptoms) })
+    let red_flag = crate::checkin::has_red_flag(&symptoms);
+    if red_flag {
+        // Also as a system notification, so it outlives the break overlay it may come from.
+        let _ = app
+            .notification()
+            .builder()
+            .title("Please see an eye doctor or urgent care now")
+            .body("These symptoms can be signs of a problem that needs a doctor today. Blinkwell can't assess them.")
+            .show();
+    }
+    Ok(CheckinResult { red_flag })
 }
 
 #[tauri::command]

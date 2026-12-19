@@ -51,6 +51,7 @@ export interface Settings {
   postureNudges: boolean;
   reduceMotion: boolean;
   workspaceDone: boolean;
+  nightLightWarned: boolean;
 }
 
 export interface DaySummary {

@@ -25,3 +25,14 @@ export function average(series: (number | null)[]): number | null {
   if (!xs.length) return null;
   return Math.round((xs.reduce((a, b) => a + b, 0) / xs.length) * 10) / 10;
 }
+
+export function hasWarningSign(symptoms: readonly string[]): boolean {
+  return symptoms.some((s) => WARNING_SIGNS.some((w) => w.id === s));
+}
+
+/** What to show for today's check-in. A stored warning sign always means the doctor message. */
+export function checkinView(c: { score: number; symptoms: string[] } | null | undefined): 'loading' | 'form' | 'doctor' | 'summary' {
+  if (c === undefined) return 'loading';
+  if (c === null) return 'form';
+  return hasWarningSign(c.symptoms) ? 'doctor' : 'summary';
+}

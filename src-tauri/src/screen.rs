@@ -107,7 +107,7 @@ pub fn apply(r: &Ramp) -> anyhow::Result<()> {
     use windows::Win32::UI::ColorSystem::SetDeviceGammaRamp;
     use windows::core::{PCWSTR, w};
 
-    let mut any = false;
+    let mut accepted = Vec::new();
     let mut i = 0u32;
     loop {
         let mut dev = DISPLAY_DEVICEW { cb: size_of::<DISPLAY_DEVICEW>() as u32, ..Default::default() };
@@ -126,12 +126,9 @@ pub fn apply(r: &Ramp) -> anyhow::Result<()> {
         unsafe {
             let _ = DeleteDC(hdc);
         }
-        if !ok {
-            anyhow::bail!("SetDeviceGammaRamp failed");
-        }
-        any = true;
+        accepted.push(ok);
     }
-    if any { Ok(()) } else { anyhow::bail!("no display found") }
+    display_outcome(&accepted)
 }
 
 #[cfg(not(windows))]
@@ -165,16 +162,33 @@ pub fn night_light_on() -> bool {
 /// Set when the display refused every ramp strength; cleared when settings change.
 pub static UNSUPPORTED: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
 
-/// Drives the gamma ramp from the runtime loop: applies only when the target moved,
-/// backs off once on failure until settings change.
+/// Re-apply a steady target this often: Windows drops the ramp on sleep/resume,
+/// display changes and hot-plug, and a new monitor needs it too.
+const REFRESH_SECS: u64 = 60;
+
+/// Drives the gamma ramp from the runtime loop: applies when the target moves and
+/// refreshes it every minute; backs off on failure until settings change.
 #[derive(Default)]
 pub struct ScreenCtl {
-    last: Option<(u32, f32)>,
+    last: Option<((u32, f32), u64)>,
     failed_for: Option<(bool, u32, u32, u32, u32)>,
 }
 
 impl ScreenCtl {
-    pub fn update(&mut self, on: bool, evening_hour: u32, morning_hour: u32, kelvin: u32, brightness: u32) {
+    pub fn needs_apply(&self, target: (u32, f32), now: u64) -> bool {
+        match self.last {
+            None => true,
+            Some(((k, b), at)) => {
+                k.abs_diff(target.0) >= 25 || (b - target.1).abs() >= 0.005 || now.saturating_sub(at) >= REFRESH_SECS
+            }
+        }
+    }
+
+    pub fn applied(&mut self, target: (u32, f32), now: u64) {
+        self.last = Some((target, now));
+    }
+
+    pub fn update(&mut self, on: bool, evening_hour: u32, morning_hour: u32, kelvin: u32, brightness: u32, now: u64) {
         use std::sync::atomic::Ordering;
         let sig = (on, evening_hour, morning_hour, kelvin, brightness);
         if self.failed_for == Some(sig) {
@@ -185,16 +199,15 @@ impl ScreenCtl {
         } else {
             (DAY_K, 1.0)
         };
-        let moved = match self.last {
-            None => true,
-            Some((k, b)) => k.abs_diff(target.0) >= 25 || (b - target.1).abs() >= 0.005,
-        };
-        if !moved {
+        // When off, restore normal colours once and then leave the display alone
+        // (no periodic writes over calibration or other tools).
+        let off_and_restored = !on && matches!(self.last, Some((t, _)) if t == (DAY_K, 1.0));
+        if off_and_restored || !self.needs_apply(target, now) {
             return;
         }
         match apply_best(&ramp(target.0, target.1)) {
             Ok(_) => {
-                self.last = Some(target);
+                self.applied(target, now);
                 self.failed_for = None;
                 UNSUPPORTED.store(false, Ordering::SeqCst);
             }
@@ -207,9 +220,37 @@ impl ScreenCtl {
     }
 }
 
+/// Success if at least one display took the ramp: docks and virtual displays
+/// that don't support gamma must not turn warmth off for the rest.
+pub fn display_outcome(accepted: &[bool]) -> anyhow::Result<()> {
+    if accepted.iter().any(|&ok| ok) {
+        Ok(())
+    } else {
+        anyhow::bail!("no display accepted the gamma ramp")
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn reapplies_every_minute_and_when_target_moves() {
+        let mut c = ScreenCtl::default();
+        assert!(c.needs_apply((4500, 0.9), 1_000));
+        c.applied((4500, 0.9), 1_000);
+        assert!(!c.needs_apply((4500, 0.9), 1_059));
+        assert!(c.needs_apply((4500, 0.9), 1_060));
+        assert!(c.needs_apply((4400, 0.9), 1_001));
+    }
+
+    #[test]
+    fn any_display_accepting_is_success() {
+        assert!(display_outcome(&[true, false]).is_ok());
+        assert!(display_outcome(&[false, true]).is_ok());
+        assert!(display_outcome(&[false, false]).is_err());
+        assert!(display_outcome(&[]).is_err());
+    }
     use chrono::NaiveTime;
 
     fn at(h: u32, m: u32) -> NaiveTime {

@@ -34,6 +34,8 @@ pub struct Settings {
     pub posture_nudges: bool,
     pub reduce_motion: bool,
     pub workspace_done: bool,
+    /// Set once the "Night Light is also on" toast has been shown.
+    pub night_light_warned: bool,
 }
 
 impl Default for Settings {
@@ -65,6 +67,7 @@ impl Default for Settings {
             posture_nudges: true,
             reduce_motion: false,
             workspace_done: false,
+            night_light_warned: false,
         }
     }
 }
@@ -125,6 +128,18 @@ pub fn load_or_init(path: &Path) -> (Settings, bool) {
 }
 
 /// Save atomically (temp file + rename), creating parent folders.
+/// Fields only the app itself changes: a save from the settings UI (which may hold
+/// an older copy) must not overwrite them.
+pub fn keep_backend_fields(mut incoming: Settings, current: &Settings) -> Settings {
+    incoming.night_light_warned = current.night_light_warned;
+    incoming.seen_exercises = current.seen_exercises.clone();
+    incoming
+}
+
+pub fn should_warn_night_light(warmth_on: bool, night_light_on: bool, already_warned: bool) -> bool {
+    warmth_on && night_light_on && !already_warned
+}
+
 pub fn save(path: &Path, s: &Settings) -> anyhow::Result<()> {
     if let Some(dir) = path.parent() {
         fs::create_dir_all(dir)?;
@@ -139,6 +154,28 @@ pub fn save(path: &Path, s: &Settings) -> anyhow::Result<()> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn backend_owned_fields_survive_a_ui_save() {
+        let current = Settings {
+            night_light_warned: true,
+            seen_exercises: vec![crate::training::Exercise::Palming],
+            ..Settings::default()
+        };
+        let incoming = Settings { sounds: !Settings::default().sounds, ..Settings::default() };
+        let merged = keep_backend_fields(incoming.clone(), &current);
+        assert!(merged.night_light_warned);
+        assert_eq!(merged.seen_exercises, current.seen_exercises);
+        assert_eq!(merged.sounds, incoming.sounds);
+    }
+
+    #[test]
+    fn night_light_warning_only_once() {
+        assert!(should_warn_night_light(true, true, false));
+        assert!(!should_warn_night_light(true, true, true));
+        assert!(!should_warn_night_light(false, true, false));
+        assert!(!should_warn_night_light(true, false, false));
+    }
     use std::fs;
 
     #[test]

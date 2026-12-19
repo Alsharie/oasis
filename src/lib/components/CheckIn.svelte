@@ -1,35 +1,43 @@
 <script lang="ts">
   import { submitCheckin } from '../api';
-  import { DOCTOR_BODY, DOCTOR_TITLE, SCORES, SYMPTOMS, WARNING_SIGNS } from '../checkin';
+  import { SCORES, SYMPTOMS, WARNING_SIGNS, hasWarningSign } from '../checkin';
+  import DoctorNotice from './DoctorNotice.svelte';
 
   let { ondone, compact = false }: { ondone?: (redFlag: boolean) => void; compact?: boolean } = $props();
 
   let score = $state<number | null>(null);
   let picked = $state<string[]>([]);
-  let result = $state<'ok' | 'doctor' | null>(null);
+  let result = $state<'ok' | 'doctor' | 'error' | null>(null);
   let busy = $state(false);
 
   function toggle(id: string) {
     picked = picked.includes(id) ? picked.filter((p) => p !== id) : [...picked, id];
   }
 
-  const hasWarning = $derived(picked.some((p) => WARNING_SIGNS.some((w) => w.id === p)));
+  const hasWarning = $derived(hasWarningSign(picked));
 
   async function submit() {
+    // The doctor message comes from the answers themselves, before and whatever the save does.
+    const red = hasWarning;
+    if (red) result = 'doctor';
     busy = true;
-    // A warning sign alone is enough to submit — never block the doctor message on a missing score.
-    const { redFlag } = await submitCheckin(score ?? 3, picked);
-    busy = false;
-    result = redFlag ? 'doctor' : 'ok';
-    ondone?.(redFlag);
+    try {
+      // A warning sign alone is enough to submit — never block the doctor message on a missing score.
+      await submitCheckin(score ?? 3, picked);
+      if (!red) result = 'ok';
+      ondone?.(red);
+    } catch {
+      if (!red) result = 'error';
+    } finally {
+      busy = false;
+    }
   }
 </script>
 
 {#if result === 'doctor'}
-  <div class="doctor" role="alert">
-    <b>{DOCTOR_TITLE}</b>
-    <p>{DOCTOR_BODY}</p>
-  </div>
+  <DoctorNotice />
+{:else if result === 'error'}
+  <p class="thanks">Couldn't save your check-in — please try again later.</p>
 {:else if result === 'ok'}
   <p class="thanks">Thanks — saved for today.</p>
 {:else}
@@ -147,18 +155,6 @@
   }
   .compact .scores button {
     padding: 6px 2px;
-  }
-  .doctor {
-    background: #7f1d1d;
-    color: #fee2e2;
-    border-radius: 12px;
-    padding: 16px 18px;
-  }
-  .doctor b {
-    font-size: 16px;
-  }
-  .doctor p {
-    margin: 6px 0 0;
   }
   .thanks {
     margin: 0;

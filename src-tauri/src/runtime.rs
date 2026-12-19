@@ -1,8 +1,7 @@
 //! The 1-second loop and the single place engine events take effect.
 
-use crate::blink::BlinkTimer;
 use crate::screen::ScreenCtl;
-use crate::engine::{EngineEvent, Outcome, Phase, Snapshot};
+use crate::engine::{EngineEvent, Outcome, Snapshot};
 use crate::state::{AppState, now_secs};
 use crate::{overlay, tray};
 use chrono::{DateTime, Duration, Local, NaiveTime, TimeZone};
@@ -20,7 +19,6 @@ static REMINDER_SENT: std::sync::Mutex<Option<chrono::NaiveDate>> = std::sync::M
 
 pub fn spawn(app: AppHandle) {
     std::thread::spawn(move || {
-        let mut blink = BlinkTimer::new(600);
         let mut screen = ScreenCtl::default();
         let mut last = now_secs();
         warn_night_light(&app);
@@ -29,13 +27,13 @@ pub fn spawn(app: AppHandle) {
             let now = now_secs();
             let gap = now.saturating_sub(last).min(60);
             last = now;
-            tick_once(&app, &mut blink, gap);
+            tick_once(&app, gap);
             update_screen(&app, &mut screen);
         }
     });
 }
 
-fn tick_once(app: &AppHandle, blink: &mut BlinkTimer, gap: u64) {
+fn tick_once(app: &AppHandle, gap: u64) {
     let st = app.state::<Arc<AppState>>();
     let (idle, suppressed) = (st.probe.idle_secs(), st.probe.suppressed());
     let events = st.engine.lock().unwrap().tick(now_secs(), idle, suppressed);
@@ -47,9 +45,13 @@ fn tick_once(app: &AppHandle, blink: &mut BlinkTimer, gap: u64) {
         let s = st.settings.lock().unwrap();
         (s.blink_reminders, s.blink_every_min as u64 * 60)
     };
-    blink.set_every(every);
-    let allowed = blink_on && snap.phase == Phase::Running && !suppressed && idle < crate::engine::IDLE_SHORT_SECS;
-    if blink.tick(gap, allowed) {
+    let allowed = crate::blink::blink_allowed(blink_on, snap.phase, suppressed, idle, snap.secs_to_next);
+    let due = {
+        let mut t = crate::blink::TIMER.lock().unwrap();
+        t.set_every(every);
+        t.tick(gap, allowed)
+    };
+    if due {
         crate::blink::show_cue(app);
     }
     if now_secs() % 30 == 0 {
@@ -59,12 +61,25 @@ fn tick_once(app: &AppHandle, blink: &mut BlinkTimer, gap: u64) {
 
 fn update_screen(app: &AppHandle, ctl: &mut ScreenCtl) {
     let s = app.state::<Arc<AppState>>().settings.lock().unwrap().clone();
-    ctl.update(s.screen_warmth, s.evening_hour, s.morning_hour, s.evening_kelvin, s.evening_brightness);
+    ctl.update(s.screen_warmth, s.evening_hour, s.morning_hour, s.evening_kelvin, s.evening_brightness, now_secs());
 }
 
+/// Tell the user once (ever) if Windows Night Light is on alongside evening warmth.
 fn warn_night_light(app: &AppHandle) {
-    let on = app.state::<Arc<AppState>>().settings.lock().unwrap().screen_warmth;
-    if on && crate::screen::night_light_on() {
+    let st = app.state::<Arc<AppState>>();
+    let (on, warned) = {
+        let s = st.settings.lock().unwrap();
+        (s.screen_warmth, s.night_light_warned)
+    };
+    if crate::settings::should_warn_night_light(on, crate::screen::night_light_on(), warned) {
+        let s = {
+            let mut s = st.settings.lock().unwrap();
+            s.night_light_warned = true;
+            s.clone()
+        };
+        if let Err(e) = crate::settings::save(&st.settings_path, &s) {
+            eprintln!("settings: {e}");
+        }
         let _ = app
             .notification()
             .builder()
@@ -102,6 +117,10 @@ fn training_reminder(app: &AppHandle) {
 pub fn apply_events(app: &AppHandle, events: Vec<EngineEvent>) {
     let st = app.state::<Arc<AppState>>();
     let now = now_secs() as i64;
+    let hide = crate::blink::TIMER.lock().unwrap().observe(&events);
+    if hide {
+        crate::blink::hide_cue(app);
+    }
     for e in events {
         match e {
             EngineEvent::BreakStarted { .. } => overlay::open_all(app),

@@ -2,10 +2,11 @@
   import { onMount } from 'svelte';
   import Card from '$lib/components/Card.svelte';
   import CheckIn from '$lib/components/CheckIn.svelte';
+  import DoctorNotice from '$lib/components/DoctorNotice.svelte';
   import Segmented from '$lib/components/Segmented.svelte';
   import TrendChart from '$lib/components/TrendChart.svelte';
   import { getCheckinSeries, getCheckinToday, type Checkin } from '$lib/api';
-  import { SCORES } from '$lib/checkin';
+  import { SCORES, checkinView } from '$lib/checkin';
 
   let today = $state<Checkin | null | undefined>(undefined);
   let days = $state(7);
@@ -32,12 +33,14 @@
 <h2>Eye health</h2>
 <div class="cards">
   <Card label="Today's check-in">
-    {#if today === undefined}
+    {#if checkinView(today) === 'loading'}
       <p class="muted">Loading…</p>
+    {:else if checkinView(today) === 'doctor'}
+      <DoctorNotice />
     {:else if today}
       <p>You said your eyes feel <b class="score">{today.score} · {SCORES[today.score - 1]}</b>{today.symptoms.length ? ` — ${today.symptoms.join(', ')}` : ''}.</p>
     {:else}
-      <CheckIn ondone={() => setTimeout(load, 1500)} />
+      <CheckIn ondone={(red) => !red && setTimeout(load, 1500)} />
     {/if}
   </Card>
   <Card label="How your eyes have felt">

@@ -2,7 +2,9 @@
   import { onMount } from 'svelte';
   import Ring from '$lib/components/Ring.svelte';
   import CheckIn from '$lib/components/CheckIn.svelte';
-  import { getCheckinToday, pause, resume, startTraining, takeBreakNow } from '$lib/api';
+  import DoctorNotice from '$lib/components/DoctorNotice.svelte';
+  import { checkinView } from '$lib/checkin';
+  import { getCheckinToday, onTodayChanged, pause, resume, startTraining, takeBreakNow } from '$lib/api';
   import { formatClock } from '$lib/format';
   import type { Snapshot, TodayStats } from '$lib/types';
 
@@ -16,8 +18,17 @@
     return snap.nextKind === 'long' ? 'next long break' : 'next break';
   });
   const progress = $derived(snap ? 1 - snap.secsToNext / snap.nextInterval : 0);
-  let needsCheckin = $state(false);
-  onMount(async () => (needsCheckin = (await getCheckinToday()) === null));
+  let checkin = $state<'loading' | 'form' | 'doctor' | 'summary'>('loading');
+  // Refreshed whenever today changes (also from a check-in in a break overlay),
+  // so a stale form can't overwrite a warning-sign answer.
+  async function loadCheckin() {
+    checkin = checkinView(await getCheckinToday());
+  }
+  onMount(() => {
+    loadCheckin();
+    const off = onTodayChanged(loadCheckin);
+    return () => off.then((f) => f());
+  });
 
   const finished = $derived(
     today ? today.summary.taken + today.summary.skipped + today.summary.emergencyExits : 0,
@@ -52,10 +63,12 @@
   {/if}
 </div>
 
-{#if needsCheckin}
+{#if checkin === 'doctor'}
+  <section class="checkin"><DoctorNotice /></section>
+{:else if checkin === 'form'}
   <section class="checkin">
     <div class="label">Daily check-in</div>
-    <CheckIn compact ondone={(red) => !red && setTimeout(() => (needsCheckin = false), 1500)} />
+    <CheckIn compact />
   </section>
 {/if}
 
