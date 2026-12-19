@@ -11,6 +11,7 @@
   import DryEye from './pages/DryEye.svelte';
   import Screen from './pages/Screen.svelte';
   import Workspace from './pages/Workspace.svelte';
+  import EyeHealth from './pages/EyeHealth.svelte';
 
   let page = $state<Page>('overview');
   let snap = $state<Snapshot | null>(null);
@@ -66,6 +67,8 @@
         <Screen {settings} {update} />
       {:else if settings && page === 'workspace'}
         <Workspace {settings} {update} />
+      {:else if page === 'health'}
+        <EyeHealth />
       {:else if settings && page === 'general'}
         <General {settings} {update} />
       {/if}

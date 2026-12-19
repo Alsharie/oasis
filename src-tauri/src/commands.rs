@@ -194,6 +194,44 @@ pub fn finish_training(app: AppHandle, kind: String) -> Result<u32, String> {
 
 #[derive(Serialize)]
 #[serde(rename_all = "camelCase")]
+pub struct CheckinResult {
+    pub red_flag: bool,
+}
+
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Checkin {
+    pub score: u8,
+    pub symptoms: Vec<String>,
+}
+
+#[tauri::command]
+pub fn submit_checkin(app: AppHandle, score: u8, symptoms: Vec<String>) -> Result<CheckinResult, String> {
+    let (score, symptoms) = crate::checkin::clean(score, &symptoms);
+    st(&app)
+        .history
+        .lock()
+        .unwrap()
+        .record_checkin(now_secs() as i64, score, &symptoms)
+        .map_err(|e| e.to_string())?;
+    let _ = app.emit(TODAY_EVENT, ());
+    Ok(CheckinResult { red_flag: crate::checkin::has_red_flag(&symptoms) })
+}
+
+#[tauri::command]
+pub fn get_checkin_today(app: AppHandle) -> Option<Checkin> {
+    let (from, to) = local_day_bounds(now_secs() as i64);
+    let c = st(&app).history.lock().unwrap().checkin_on(from, to).ok().flatten();
+    c.map(|(score, symptoms)| Checkin { score, symptoms })
+}
+
+#[tauri::command]
+pub fn get_checkin_series(app: AppHandle, days: u32) -> Vec<Option<u8>> {
+    st(&app).history.lock().unwrap().checkin_series(now_secs() as i64, days.min(366)).unwrap_or_default()
+}
+
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
 pub struct ScreenStatus {
     pub supported: bool,
     pub night_light: bool,

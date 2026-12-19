@@ -1,5 +1,5 @@
 <script lang="ts">
-  export type Page = 'overview' | 'breaks' | 'training' | 'dryeye' | 'screen' | 'workspace' | 'general';
+  export type Page = 'overview' | 'breaks' | 'training' | 'dryeye' | 'screen' | 'workspace' | 'health' | 'general';
   let { page, onselect }: { page: Page; onselect: (p: Page) => void } = $props();
   const items: { id: Page; icon: string; label: string }[] = [
     { id: 'overview', icon: '🏠', label: 'Overview' },
@@ -8,6 +8,7 @@
     { id: 'dryeye', icon: '💧', label: 'Dry eye' },
     { id: 'screen', icon: '🌙', label: 'Screen & light' },
     { id: 'workspace', icon: '🪑', label: 'Workspace' },
+    { id: 'health', icon: '🩺', label: 'Eye health' },
     { id: 'general', icon: '⚙', label: 'General' },
   ];
 </script>

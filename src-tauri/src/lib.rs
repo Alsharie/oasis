@@ -1,3 +1,4 @@
+mod checkin;
 mod screen;
 mod blink;
 mod training;
@@ -78,6 +79,9 @@ pub fn run() {
             commands::mark_exercise_seen,
             commands::get_screen_status,
             commands::kelvin_rgb,
+            commands::submit_checkin,
+            commands::get_checkin_today,
+            commands::get_checkin_series,
         ])
         .build(tauri::generate_context!())
         .expect("error while building tauri application")

@@ -60,6 +60,12 @@ impl History {
                 id INTEGER PRIMARY KEY,
                 at INTEGER NOT NULL,
                 kind TEXT NOT NULL
+             );
+             CREATE TABLE IF NOT EXISTS checkins (
+                id INTEGER PRIMARY KEY,
+                at INTEGER NOT NULL,
+                score INTEGER NOT NULL,
+                symptoms TEXT NOT NULL
              );",
         )?;
         Ok(History { conn })
@@ -107,6 +113,41 @@ impl History {
             params![from, to],
             |r| r.get(0),
         )?)
+    }
+
+    pub fn record_checkin(&self, at: i64, score: u8, symptoms: &[String]) -> anyhow::Result<()> {
+        self.conn.execute(
+            "INSERT INTO checkins (at, score, symptoms) VALUES (?1, ?2, ?3)",
+            params![at, score, serde_json::to_string(symptoms)?],
+        )?;
+        Ok(())
+    }
+
+    /// The latest check-in in `[from, to)`.
+    pub fn checkin_on(&self, from: i64, to: i64) -> anyhow::Result<Option<(u8, Vec<String>)>> {
+        let mut stmt = self
+            .conn
+            .prepare("SELECT score, symptoms FROM checkins WHERE at >= ?1 AND at < ?2 ORDER BY at DESC, id DESC LIMIT 1")?;
+        let mut rows = stmt.query(params![from, to])?;
+        Ok(match rows.next()? {
+            Some(r) => {
+                let symptoms: String = r.get(1)?;
+                Some((r.get(0)?, serde_json::from_str(&symptoms).unwrap_or_default()))
+            }
+            None => None,
+        })
+    }
+
+    /// One score per local day (latest that day), oldest first, ending today.
+    pub fn checkin_series(&self, now: i64, days: u32) -> anyhow::Result<Vec<Option<u8>>> {
+        let mut day = local_day_bounds(now);
+        let mut out = Vec::with_capacity(days as usize);
+        for _ in 0..days {
+            out.push(self.checkin_on(day.0, day.1)?.map(|(s, _)| s));
+            day = local_day_bounds(day.0 - 1);
+        }
+        out.reverse();
+        Ok(out)
     }
 
     /// Consecutive local days with training, ending today — or yesterday if
@@ -233,5 +274,17 @@ mod tests {
         h.record_training(20, "full").unwrap();
         h.record_training(30, "full").unwrap();
         assert_eq!(h.training_count(10, 30).unwrap(), 2);
+    }
+
+    #[test]
+    fn checkin_series_has_gaps() {
+        let now = chrono::Local::now().timestamp();
+        let h = History::open_in_memory().unwrap();
+        h.record_checkin(noon_days_ago(now, 2), 4, &["dry".to_string()]).unwrap();
+        h.record_checkin(noon_days_ago(now, 0), 2, &[]).unwrap();
+        h.record_checkin(noon_days_ago(now, 0) + 60, 3, &[]).unwrap();
+        assert_eq!(h.checkin_series(now, 3).unwrap(), vec![Some(4), None, Some(3)]);
+        let (from, to) = local_day_bounds(now);
+        assert_eq!(h.checkin_on(from, to).unwrap(), Some((3, vec![])));
     }
 }

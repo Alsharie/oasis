@@ -7,11 +7,13 @@
     getSettings,
     getSnapshot,
     getToday,
+    getCheckinToday,
     onSnapshot,
     postpone,
     skip,
   } from '$lib/api';
   import ExercisePlayer from '$lib/exercises/ExercisePlayer.svelte';
+  import CheckIn from '$lib/components/CheckIn.svelte';
   import { DISCLAIMER } from '$lib/exercises/copy';
   import { stepAt } from '$lib/exercises/paths';
   import { playChime } from '$lib/chime';
@@ -35,6 +37,7 @@
   let seen = $state<Exercise[]>([]);
   let routine = $state<Step[]>([]);
   let tip = $state<string | null>(null);
+  let askCheckin = $state(false);
   let routineDone = false;
   let endChimed = false;
 
@@ -87,7 +90,10 @@
       sounds = settings.sounds;
       reduceMotion = settings.reduceMotion;
       seen = settings.seenExercises;
-      if (snap?.breakKind === 'long') routine = await getLongBreakRoutine();
+      if (snap?.breakKind === 'long') {
+        routine = await getLongBreakRoutine();
+        askCheckin = primary && (await getCheckinToday()) === null;
+      }
       if (snap?.breakKind === 'short' && settings.postureNudges) tip = postureTip((await getToday()).summary.taken);
       if (sounds && primary) playChime('start');
       unlisten = await onSnapshot(onSnap);
@@ -113,6 +119,9 @@
     <h1>{copy.title}</h1>
     <p class="sub">{copy.sub}</p>
     {#if tip}<p class="tip">{tip}</p>{/if}
+    {#if askCheckin}
+      <div class="checkin"><CheckIn compact /></div>
+    {/if}
   {/if}
   <div class="clock" class:compact={!!current}>{formatClock(left)}</div>
   <div class="bar"><i style="width: {progress * 100}%"></i></div>
@@ -177,6 +186,13 @@
   .routine {
     width: min(1100px, 90vw);
     height: 58vh;
+  }
+  .checkin {
+    width: min(560px, 90vw);
+    background: #0f172acc;
+    border-radius: 14px;
+    padding: 16px 18px;
+    margin-top: 10px;
   }
   .tip {
     margin: 4px 0 0;
