@@ -1,3 +1,4 @@
+mod engine;
 mod settings;
 
 use tauri_plugin_autostart::MacosLauncher;
