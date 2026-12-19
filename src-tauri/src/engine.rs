@@ -64,9 +64,42 @@ pub enum EngineEvent {
     IdleBreak(BreakKind),
 }
 
+#[derive(Debug, PartialEq)]
+pub enum EngineError {
+    NotBreaking,
+    DodgeLimitReached,
+    Breaking,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Serialize)]
+#[serde(rename_all = "lowercase")]
+pub enum Phase {
+    Running,
+    Paused,
+    Held,
+    Breaking,
+}
+
+/// What the UI needs to draw the current state.
+#[derive(Clone, Debug, PartialEq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Snapshot {
+    pub phase: Phase,
+    pub next_kind: BreakKind,
+    pub secs_to_next: u64,
+    pub next_interval: u64,
+    pub break_kind: Option<BreakKind>,
+    pub break_secs_left: Option<u64>,
+    pub break_total: Option<u64>,
+    pub can_dodge: bool,
+    pub postpone_minutes: u64,
+    pub paused_until: Option<u64>,
+}
+
 #[derive(Clone, Copy, Debug)]
 struct ActiveBreak {
     kind: BreakKind,
+    started_at: u64,
     ends_at: u64,
 }
 
@@ -79,6 +112,8 @@ pub struct Engine {
     idle_credited: Option<BreakKind>,
     heads_up_sent: bool,
     dodges: u8,
+    held: bool,
+    paused_until: Option<u64>,
 }
 
 impl Engine {
@@ -92,6 +127,8 @@ impl Engine {
             idle_credited: None,
             heads_up_sent: false,
             dodges: 0,
+            held: false,
+            paused_until: None,
         }
     }
 
@@ -100,10 +137,16 @@ impl Engine {
     }
 
     pub fn tick(&mut self, now: u64, idle_secs: u64, suppressed: bool) -> Vec<EngineEvent> {
-        let _ = suppressed;
         let gap = now.saturating_sub(self.last_tick);
         self.last_tick = now;
         let mut ev = Vec::new();
+
+        if let Some(until) = self.paused_until {
+            if now < until {
+                return ev;
+            }
+            self.paused_until = None;
+        }
 
         if let Some(b) = self.breaking {
             if now >= b.ends_at {
@@ -129,13 +172,18 @@ impl Engine {
             return ev;
         }
 
+        let hold = self.cfg.respect_suppression && suppressed;
         let (kind, secs) = self.next();
-        if !self.heads_up_sent && self.cfg.heads_up_secs > 0 && secs > 0 && secs <= self.cfg.heads_up_secs {
+        if !hold && !self.heads_up_sent && self.cfg.heads_up_secs > 0 && secs > 0 && secs <= self.cfg.heads_up_secs {
             self.heads_up_sent = true;
             ev.push(EngineEvent::HeadsUp(kind));
         }
         if let Some(kind) = self.due_kind() {
-            self.start(kind, now, &mut ev);
+            if hold {
+                self.held = true;
+            } else {
+                self.start(kind, now, &mut ev);
+            }
         }
         ev
     }
@@ -156,6 +204,7 @@ impl Engine {
         }
         self.dodges = 0;
         self.heads_up_sent = false;
+        self.held = false;
     }
 
     fn short_left(&self) -> u64 {
@@ -180,7 +229,8 @@ impl Engine {
 
     fn start(&mut self, kind: BreakKind, now: u64, ev: &mut Vec<EngineEvent>) {
         let ends_at = now + self.duration(kind);
-        self.breaking = Some(ActiveBreak { kind, ends_at });
+        self.held = false;
+        self.breaking = Some(ActiveBreak { kind, started_at: now, ends_at });
         ev.push(EngineEvent::BreakStarted { kind, ends_at });
     }
 
@@ -201,11 +251,103 @@ impl Engine {
     fn finish(&mut self, kind: BreakKind, outcome: Outcome, ev: &mut Vec<EngineEvent>) {
         self.breaking = None;
         self.heads_up_sent = false;
-        if outcome == Outcome::Taken {
-            self.reset_for(kind);
-            self.dodges = 0;
+        match outcome {
+            Outcome::Taken => {
+                self.reset_for(kind);
+                self.dodges = 0;
+            }
+            Outcome::Postponed => {
+                // Come back after `postpone_secs` more active time, as the same kind.
+                self.short_active = self.cfg.short_interval.saturating_sub(self.cfg.postpone_secs);
+                if kind == BreakKind::Long {
+                    self.long_active = self.cfg.long_interval.saturating_sub(self.cfg.postpone_secs);
+                }
+                self.dodges = self.dodges.saturating_add(1);
+            }
+            Outcome::Skipped | Outcome::EmergencyExit => {
+                self.reset_for(kind);
+                self.dodges = self.dodges.saturating_add(1);
+            }
         }
         ev.push(EngineEvent::BreakEnded { kind, outcome });
+    }
+
+    fn can_dodge(&self) -> bool {
+        self.dodges < self.cfg.postpone_limit
+    }
+
+    fn end_current(&mut self, outcome: Outcome, check_limit: bool) -> Result<Vec<EngineEvent>, EngineError> {
+        let b = self.breaking.ok_or(EngineError::NotBreaking)?;
+        if check_limit && !self.can_dodge() {
+            return Err(EngineError::DodgeLimitReached);
+        }
+        let mut ev = Vec::new();
+        self.finish(b.kind, outcome, &mut ev);
+        Ok(ev)
+    }
+
+    pub fn postpone(&mut self, _now: u64) -> Result<Vec<EngineEvent>, EngineError> {
+        self.end_current(Outcome::Postponed, true)
+    }
+
+    pub fn skip(&mut self, _now: u64) -> Result<Vec<EngineEvent>, EngineError> {
+        self.end_current(Outcome::Skipped, true)
+    }
+
+    /// Always allowed while a break shows (the user must never be trapped); still counts as a dodge.
+    pub fn emergency_exit(&mut self, _now: u64) -> Result<Vec<EngineEvent>, EngineError> {
+        self.end_current(Outcome::EmergencyExit, false)
+    }
+
+    pub fn take_break_now(&mut self, now: u64) -> Result<Vec<EngineEvent>, EngineError> {
+        if self.breaking.is_some() {
+            return Err(EngineError::Breaking);
+        }
+        self.paused_until = None;
+        let mut ev = Vec::new();
+        self.start(BreakKind::Short, now, &mut ev);
+        Ok(ev)
+    }
+
+    pub fn pause_until(&mut self, until: u64) -> Result<(), EngineError> {
+        if self.breaking.is_some() {
+            return Err(EngineError::Breaking);
+        }
+        self.paused_until = Some(until);
+        self.held = false;
+        Ok(())
+    }
+
+    pub fn resume(&mut self) {
+        self.paused_until = None;
+    }
+
+    pub fn snapshot(&self, now: u64) -> Snapshot {
+        let (next_kind, secs_to_next) = self.next();
+        let phase = if self.breaking.is_some() {
+            Phase::Breaking
+        } else if self.paused_until.is_some() {
+            Phase::Paused
+        } else if self.held {
+            Phase::Held
+        } else {
+            Phase::Running
+        };
+        Snapshot {
+            phase,
+            next_kind,
+            secs_to_next,
+            next_interval: match next_kind {
+                BreakKind::Short => self.cfg.short_interval,
+                BreakKind::Long => self.cfg.long_interval,
+            },
+            break_kind: self.breaking.map(|b| b.kind),
+            break_secs_left: self.breaking.map(|b| b.ends_at.saturating_sub(now)),
+            break_total: self.breaking.map(|b| b.ends_at - b.started_at),
+            can_dodge: self.can_dodge(),
+            postpone_minutes: self.cfg.postpone_secs / 60,
+            paused_until: self.paused_until,
+        }
     }
 }
 
@@ -336,5 +478,208 @@ mod tests {
         let (mut e, mut t) = (Engine::new(cfg(), 0), 0);
         run(&mut e, &mut t, 1000, 0);
         assert_eq!(e.tick(t + 3600, 0, false), vec![EngineEvent::IdleBreak(BreakKind::Long)]);
+    }
+
+    fn run_s(e: &mut Engine, t: &mut u64, secs: u64, suppressed: bool) -> Vec<EngineEvent> {
+        let mut v = Vec::new();
+        for _ in 0..secs {
+            *t += 1;
+            v.extend(e.tick(*t, 0, suppressed));
+        }
+        v
+    }
+
+    /// Run until the first short break is showing and dodge it twice (limit 2 reached, third showing).
+    fn reach_dodge_limit(e: &mut Engine, t: &mut u64) {
+        run(e, t, 1200, 0);
+        e.postpone(*t).unwrap();
+        run(e, t, 300, 0);
+        e.postpone(*t).unwrap();
+        assert_eq!(started(&run(e, t, 300, 0)), vec![BreakKind::Short]);
+    }
+
+    #[test]
+    fn postpone_brings_break_back_after_5_active_min() {
+        let (mut e, mut t) = (Engine::new(cfg(), 0), 0);
+        run(&mut e, &mut t, 1200, 0);
+        assert_eq!(
+            e.postpone(t),
+            Ok(vec![EngineEvent::BreakEnded { kind: BreakKind::Short, outcome: Outcome::Postponed }])
+        );
+        assert!(started(&run(&mut e, &mut t, 299, 0)).is_empty());
+        assert_eq!(started(&run(&mut e, &mut t, 1, 0)), vec![BreakKind::Short]);
+    }
+
+    #[test]
+    fn postponed_long_break_returns_as_long_after_5_min() {
+        let (mut e, mut t) = (Engine::new(cfg(), 0), 0);
+        let v = run(&mut e, &mut t, 3640, 0);
+        assert_eq!(started(&v).last(), Some(&BreakKind::Long));
+        e.postpone(t).unwrap();
+        assert!(started(&run(&mut e, &mut t, 299, 0)).is_empty());
+        assert_eq!(started(&run(&mut e, &mut t, 1, 0)), vec![BreakKind::Long]);
+    }
+
+    #[test]
+    fn dodge_limit_hides_postpone_and_skip() {
+        let (mut e, mut t) = (Engine::new(cfg(), 0), 0);
+        reach_dodge_limit(&mut e, &mut t);
+        assert!(!e.snapshot(t).can_dodge);
+        assert_eq!(e.postpone(t), Err(EngineError::DodgeLimitReached));
+        assert_eq!(e.skip(t), Err(EngineError::DodgeLimitReached));
+    }
+
+    #[test]
+    fn skip_counts_as_dodge() {
+        let (mut e, mut t) = (Engine::new(cfg(), 0), 0);
+        run(&mut e, &mut t, 1200, 0);
+        assert_eq!(e.skip(t), Ok(vec![EngineEvent::BreakEnded { kind: BreakKind::Short, outcome: Outcome::Skipped }]));
+        assert_eq!(started(&run(&mut e, &mut t, 1200, 0)), vec![BreakKind::Short]);
+        assert!(e.postpone(t).is_ok());
+        run(&mut e, &mut t, 300, 0);
+        assert_eq!(e.postpone(t), Err(EngineError::DodgeLimitReached));
+    }
+
+    #[test]
+    fn emergency_exit_always_allowed_and_counts() {
+        let (mut e, mut t) = (Engine::new(cfg(), 0), 0);
+        reach_dodge_limit(&mut e, &mut t);
+        assert_eq!(
+            e.emergency_exit(t),
+            Ok(vec![EngineEvent::BreakEnded { kind: BreakKind::Short, outcome: Outcome::EmergencyExit }])
+        );
+        assert_eq!(started(&run(&mut e, &mut t, 1200, 0)), vec![BreakKind::Short]);
+        assert!(!e.snapshot(t).can_dodge);
+    }
+
+    #[test]
+    fn limit_zero_means_no_dodges() {
+        let (mut e, mut t) = (Engine::new(EngineConfig { postpone_limit: 0, ..cfg() }, 0), 0);
+        run(&mut e, &mut t, 1200, 0);
+        assert!(!e.snapshot(t).can_dodge);
+        assert_eq!(e.postpone(t), Err(EngineError::DodgeLimitReached));
+    }
+
+    #[test]
+    fn full_break_resets_dodges() {
+        let (mut e, mut t) = (Engine::new(cfg(), 0), 0);
+        reach_dodge_limit(&mut e, &mut t);
+        run(&mut e, &mut t, 20, 0);
+        assert_eq!(started(&run(&mut e, &mut t, 1200, 0)), vec![BreakKind::Short]);
+        assert!(e.snapshot(t).can_dodge);
+    }
+
+    #[test]
+    fn dodge_without_break_errors() {
+        let mut e = Engine::new(cfg(), 0);
+        assert_eq!(e.postpone(0), Err(EngineError::NotBreaking));
+        assert_eq!(e.emergency_exit(0), Err(EngineError::NotBreaking));
+    }
+
+    #[test]
+    fn held_break_shows_once_after_suppression() {
+        let (mut e, mut t) = (Engine::new(cfg(), 0), 0);
+        assert!(started(&run_s(&mut e, &mut t, 1200, true)).is_empty());
+        assert_eq!(e.snapshot(t).phase, Phase::Held);
+        assert!(started(&run_s(&mut e, &mut t, 600, true)).is_empty());
+        assert_eq!(started(&run_s(&mut e, &mut t, 1, false)), vec![BreakKind::Short]);
+        assert!(started(&run_s(&mut e, &mut t, 10, false)).is_empty());
+    }
+
+    #[test]
+    fn no_heads_up_while_suppressed() {
+        let (mut e, mut t) = (Engine::new(cfg(), 0), 0);
+        assert_eq!(heads_ups(&run_s(&mut e, &mut t, 1200, true)), 0);
+    }
+
+    #[test]
+    fn suppression_ignored_when_setting_off() {
+        let (mut e, mut t) = (Engine::new(EngineConfig { respect_suppression: false, ..cfg() }, 0), 0);
+        assert_eq!(started(&run_s(&mut e, &mut t, 1200, true)), vec![BreakKind::Short]);
+    }
+
+    #[test]
+    fn pause_stops_breaks_and_auto_resumes() {
+        let (mut e, mut t) = (Engine::new(cfg(), 0), 0);
+        run(&mut e, &mut t, 600, 0);
+        e.pause_until(t + 3600).unwrap();
+        assert_eq!(e.snapshot(t).phase, Phase::Paused);
+        assert_eq!(e.snapshot(t).paused_until, Some(t + 3600));
+        assert!(run(&mut e, &mut t, 3599, 0).is_empty());
+        assert_eq!(e.snapshot(t).secs_to_next, 600);
+        run(&mut e, &mut t, 2, 0);
+        assert_eq!(e.snapshot(t).phase, Phase::Running);
+        assert!(started(&run(&mut e, &mut t, 597, 0)).is_empty());
+        assert_eq!(started(&run(&mut e, &mut t, 1, 0)), vec![BreakKind::Short]);
+    }
+
+    #[test]
+    fn resume_ends_pause_immediately() {
+        let (mut e, mut t) = (Engine::new(cfg(), 0), 0);
+        e.pause_until(t + 3600).unwrap();
+        e.resume();
+        assert_eq!(e.snapshot(t).phase, Phase::Running);
+        assert_eq!(started(&run(&mut e, &mut t, 1200, 0)), vec![BreakKind::Short]);
+    }
+
+    #[test]
+    fn pause_during_break_errors() {
+        let (mut e, mut t) = (Engine::new(cfg(), 0), 0);
+        run(&mut e, &mut t, 1200, 0);
+        assert_eq!(e.pause_until(t + 100), Err(EngineError::Breaking));
+    }
+
+    #[test]
+    fn take_break_now_starts_short() {
+        let mut e = Engine::new(cfg(), 0);
+        assert_eq!(e.take_break_now(5), Ok(vec![EngineEvent::BreakStarted { kind: BreakKind::Short, ends_at: 25 }]));
+        assert_eq!(e.take_break_now(6), Err(EngineError::Breaking));
+    }
+
+    #[test]
+    fn config_change_during_break_keeps_current_break() {
+        let (mut e, mut t) = (Engine::new(cfg(), 0), 0);
+        run(&mut e, &mut t, 1200, 0);
+        e.set_config(EngineConfig { short_duration: 60, ..cfg() });
+        let v = run(&mut e, &mut t, 20, 0);
+        assert_eq!(v, vec![EngineEvent::BreakEnded { kind: BreakKind::Short, outcome: Outcome::Taken }]);
+    }
+
+    #[test]
+    fn lowering_interval_below_accrued_makes_break_due() {
+        let (mut e, mut t) = (Engine::new(cfg(), 0), 0);
+        run(&mut e, &mut t, 900, 0);
+        e.set_config(EngineConfig { short_interval: 600, ..cfg() });
+        assert_eq!(started(&run(&mut e, &mut t, 1, 0)), vec![BreakKind::Short]);
+    }
+
+    #[test]
+    fn snapshot_while_running() {
+        let (mut e, mut t) = (Engine::new(cfg(), 0), 0);
+        run(&mut e, &mut t, 200, 0);
+        assert_eq!(
+            e.snapshot(t),
+            Snapshot {
+                phase: Phase::Running,
+                next_kind: BreakKind::Short,
+                secs_to_next: 1000,
+                next_interval: 1200,
+                break_kind: None,
+                break_secs_left: None,
+                break_total: None,
+                can_dodge: true,
+                postpone_minutes: 5,
+                paused_until: None,
+            }
+        );
+    }
+
+    #[test]
+    fn snapshot_while_breaking() {
+        let (mut e, mut t) = (Engine::new(cfg(), 0), 0);
+        run(&mut e, &mut t, 1205, 0);
+        let s = e.snapshot(t);
+        assert_eq!(s.phase, Phase::Breaking);
+        assert_eq!((s.break_kind, s.break_secs_left, s.break_total), (Some(BreakKind::Short), Some(15), Some(20)));
     }
 }
