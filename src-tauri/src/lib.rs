@@ -1,3 +1,4 @@
+mod blink;
 mod training;
 mod commands;
 mod engine;

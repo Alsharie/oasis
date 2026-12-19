@@ -1,6 +1,7 @@
 //! The 1-second loop and the single place engine events take effect.
 
-use crate::engine::{EngineEvent, Outcome, Snapshot};
+use crate::blink::BlinkTimer;
+use crate::engine::{EngineEvent, Outcome, Phase, Snapshot};
 use crate::state::{AppState, now_secs};
 use crate::{overlay, tray};
 use chrono::{DateTime, Duration, Local, NaiveTime, TimeZone};
@@ -18,20 +19,35 @@ static REMINDER_SENT: std::sync::Mutex<Option<chrono::NaiveDate>> = std::sync::M
 
 pub fn spawn(app: AppHandle) {
     std::thread::spawn(move || {
+        let mut blink = BlinkTimer::new(600);
+        let mut last = now_secs();
         loop {
             std::thread::sleep(StdDuration::from_secs(1));
-            tick_once(&app);
+            let now = now_secs();
+            let gap = now.saturating_sub(last).min(60);
+            last = now;
+            tick_once(&app, &mut blink, gap);
         }
     });
 }
 
-fn tick_once(app: &AppHandle) {
+fn tick_once(app: &AppHandle, blink: &mut BlinkTimer, gap: u64) {
     let st = app.state::<Arc<AppState>>();
     let (idle, suppressed) = (st.probe.idle_secs(), st.probe.suppressed());
     let events = st.engine.lock().unwrap().tick(now_secs(), idle, suppressed);
     apply_events(app, events);
-    emit_snapshot(app);
+    let snap = emit_snapshot(app);
     overlay::reconcile_now(app);
+
+    let (blink_on, every) = {
+        let s = st.settings.lock().unwrap();
+        (s.blink_reminders, s.blink_every_min as u64 * 60)
+    };
+    blink.set_every(every);
+    let allowed = blink_on && snap.phase == Phase::Running && !suppressed && idle < crate::engine::IDLE_SHORT_SECS;
+    if blink.tick(gap, allowed) {
+        crate::blink::show_cue(app);
+    }
     if now_secs() % 30 == 0 {
         training_reminder(app);
     }
