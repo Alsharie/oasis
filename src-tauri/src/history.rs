@@ -1,0 +1,164 @@
+//! Local break history (SQLite) and today's numbers.
+
+use crate::engine::{BreakKind, Outcome};
+use chrono::{Duration, Local, NaiveTime, TimeZone};
+use rusqlite::{Connection, params};
+use serde::Serialize;
+use std::path::Path;
+
+#[derive(Clone, Debug, Default, PartialEq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct DaySummary {
+    pub taken: u32,
+    pub postponed: u32,
+    pub skipped: u32,
+    pub emergency_exits: u32,
+}
+
+pub struct History {
+    conn: Connection,
+}
+
+fn kind_str(k: BreakKind) -> &'static str {
+    match k {
+        BreakKind::Short => "short",
+        BreakKind::Long => "long",
+    }
+}
+
+fn outcome_str(o: Outcome) -> &'static str {
+    match o {
+        Outcome::Taken => "taken",
+        Outcome::Postponed => "postponed",
+        Outcome::Skipped => "skipped",
+        Outcome::EmergencyExit => "emergency_exit",
+    }
+}
+
+impl History {
+    pub fn open(path: &Path) -> anyhow::Result<History> {
+        if let Some(dir) = path.parent() {
+            std::fs::create_dir_all(dir)?;
+        }
+        Self::init(Connection::open(path)?)
+    }
+
+    pub fn open_in_memory() -> anyhow::Result<History> {
+        Self::init(Connection::open_in_memory()?)
+    }
+
+    fn init(conn: Connection) -> anyhow::Result<History> {
+        conn.execute_batch(
+            "CREATE TABLE IF NOT EXISTS breaks (
+                id INTEGER PRIMARY KEY,
+                at INTEGER NOT NULL,
+                kind TEXT NOT NULL,
+                outcome TEXT NOT NULL
+             );
+             CREATE INDEX IF NOT EXISTS breaks_at ON breaks(at);",
+        )?;
+        Ok(History { conn })
+    }
+
+    pub fn record(&self, at: i64, kind: BreakKind, outcome: Outcome) -> anyhow::Result<()> {
+        self.conn.execute(
+            "INSERT INTO breaks (at, kind, outcome) VALUES (?1, ?2, ?3)",
+            params![at, kind_str(kind), outcome_str(outcome)],
+        )?;
+        Ok(())
+    }
+
+    /// Counts per outcome for `from <= at < to`.
+    pub fn summary(&self, from: i64, to: i64) -> anyhow::Result<DaySummary> {
+        let mut stmt = self
+            .conn
+            .prepare("SELECT outcome, COUNT(*) FROM breaks WHERE at >= ?1 AND at < ?2 GROUP BY outcome")?;
+        let mut s = DaySummary::default();
+        let rows = stmt.query_map(params![from, to], |r| Ok((r.get::<_, String>(0)?, r.get::<_, u32>(1)?)))?;
+        for row in rows {
+            let (outcome, n) = row?;
+            match outcome.as_str() {
+                "taken" => s.taken = n,
+                "postponed" => s.postponed = n,
+                "skipped" => s.skipped = n,
+                "emergency_exit" => s.emergency_exits = n,
+                _ => {}
+            }
+        }
+        Ok(s)
+    }
+}
+
+/// Share of finished breaks that were taken, 0–100 (100 when none yet).
+/// Postpones are not final outcomes. Plan 4 replaces this formula.
+pub fn eye_score(s: &DaySummary) -> u8 {
+    let total = s.taken + s.skipped + s.emergency_exits;
+    if total == 0 {
+        return 100;
+    }
+    ((100.0 * s.taken as f64 / total as f64).round()) as u8
+}
+
+/// Local midnight to the next local midnight around `now` (unix seconds).
+pub fn local_day_bounds(now: i64) -> (i64, i64) {
+    let local = Local.timestamp_opt(now, 0).single().unwrap_or_else(Local::now);
+    let day = local.date_naive();
+    let start_of = |d: chrono::NaiveDate| {
+        Local
+            .from_local_datetime(&d.and_time(NaiveTime::MIN))
+            .earliest()
+            .map(|t| t.timestamp())
+            .unwrap_or(now)
+    };
+    (start_of(day), start_of(day + Duration::days(1)))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::engine::{BreakKind, Outcome};
+
+    #[test]
+    fn summary_counts_outcomes_in_range() {
+        let h = History::open_in_memory().unwrap();
+        for at in [100, 110, 120] {
+            h.record(at, BreakKind::Short, Outcome::Taken).unwrap();
+        }
+        h.record(130, BreakKind::Short, Outcome::Postponed).unwrap();
+        h.record(140, BreakKind::Long, Outcome::Skipped).unwrap();
+        h.record(199, BreakKind::Short, Outcome::EmergencyExit).unwrap();
+        h.record(250, BreakKind::Short, Outcome::Taken).unwrap();
+        assert_eq!(
+            h.summary(100, 200).unwrap(),
+            DaySummary { taken: 3, postponed: 1, skipped: 1, emergency_exits: 1 }
+        );
+    }
+
+    #[test]
+    fn eye_score_is_share_of_breaks_taken() {
+        assert_eq!(eye_score(&DaySummary { taken: 9, postponed: 4, skipped: 1, emergency_exits: 0 }), 90);
+        assert_eq!(eye_score(&DaySummary::default()), 100);
+        assert_eq!(eye_score(&DaySummary { taken: 0, postponed: 0, skipped: 2, emergency_exits: 0 }), 0);
+        assert_eq!(eye_score(&DaySummary { taken: 2, postponed: 0, skipped: 0, emergency_exits: 1 }), 67);
+    }
+
+    #[test]
+    fn file_db_persists() {
+        let dir = tempfile::tempdir().unwrap();
+        let p = dir.path().join("history.db");
+        {
+            let h = History::open(&p).unwrap();
+            h.record(5, BreakKind::Long, Outcome::Taken).unwrap();
+        }
+        let h = History::open(&p).unwrap();
+        assert_eq!(h.summary(0, 10).unwrap().taken, 1);
+    }
+
+    #[test]
+    fn day_bounds_span_24h_and_contain_now() {
+        let now = chrono::Local::now().timestamp();
+        let (from, to) = local_day_bounds(now);
+        assert!(from <= now && now < to);
+        assert!((82_800..=90_000).contains(&(to - from)));
+    }
+}
