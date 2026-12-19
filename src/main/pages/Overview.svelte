@@ -32,7 +32,7 @@
       <span>Breaks today</span>
       <b class="teal">{today?.summary.taken ?? 0} / {finished}</b>
     </div>
-    <div class="stat">
+    <div class="stat" title="60% breaks taken · 20% training today · 20% how your eyes feel">
       <span>Eye score</span>
       <b class="violet">{today?.eyeScore ?? 100}</b>
     </div>

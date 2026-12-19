@@ -47,3 +47,6 @@ export const submitCheckin = (score: number, symptoms: string[]) =>
   invoke<{ redFlag: boolean }>('submit_checkin', { score, symptoms });
 export const getCheckinToday = () => invoke<Checkin | null>('get_checkin_today');
 export const getCheckinSeries = (days: number) => invoke<(number | null)[]>('get_checkin_series', { days });
+
+export const exportCsv = (path: string) => invoke<void>('export_csv', { path });
+export const resetAllData = () => invoke<Settings>('reset_all_data');

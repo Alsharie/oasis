@@ -65,6 +65,22 @@ pub fn save_settings(app: AppHandle, settings: Settings) -> Settings {
     s
 }
 
+/// Write all history as CSV to `path` (chosen in the save dialog).
+#[tauri::command]
+pub fn export_csv(app: AppHandle, path: String) -> Result<(), String> {
+    let csv = st(&app).history.lock().unwrap().csv().map_err(|e| e.to_string())?;
+    std::fs::write(&path, csv).map_err(|e| e.to_string())
+}
+
+/// Delete all history and go back to default settings. The UI confirms first.
+#[tauri::command]
+pub fn reset_all_data(app: AppHandle) -> Result<Settings, String> {
+    st(&app).history.lock().unwrap().clear_all().map_err(|e| e.to_string())?;
+    let s = save_settings(app.clone(), Settings::default());
+    let _ = app.emit(TODAY_EVENT, ());
+    Ok(s)
+}
+
 /// Match Windows autostart to the setting. Skipped in debug builds so a dev
 /// binary never registers itself to start with Windows.
 pub fn apply_autostart(app: &AppHandle, on: bool) {
@@ -123,7 +139,8 @@ pub fn get_today(app: AppHandle) -> TodayStats {
     let summary = h.summary(from, to).unwrap_or_default();
     let trained_today = h.training_count(from, to).unwrap_or(0) > 0;
     let streak = h.training_streak(now).unwrap_or(0);
-    TodayStats { eye_score: eye_score(&summary), summary, trained_today, streak }
+    let checkin = h.checkin_on(from, to).ok().flatten().map(|(s, _)| s);
+    TodayStats { eye_score: eye_score(&summary, trained_today, checkin), summary, trained_today, streak }
 }
 
 fn current_level(state: &AppState) -> f32 {

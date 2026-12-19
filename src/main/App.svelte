@@ -12,6 +12,8 @@
   import Screen from './pages/Screen.svelte';
   import Workspace from './pages/Workspace.svelte';
   import EyeHealth from './pages/EyeHealth.svelte';
+  import Appearance from './pages/Appearance.svelte';
+  import { applyReduceMotion } from '$lib/motion';
 
   let page = $state<Page>('overview');
   let snap = $state<Snapshot | null>(null);
@@ -25,6 +27,7 @@
   function update(patch: Partial<Settings>) {
     if (!settings) return;
     settings = { ...settings, ...patch };
+    applyReduceMotion(settings.reduceMotion);
     save($state.snapshot(settings));
   }
 
@@ -69,8 +72,10 @@
         <Workspace {settings} {update} />
       {:else if page === 'health'}
         <EyeHealth />
+      {:else if settings && page === 'appearance'}
+        <Appearance {settings} {update} />
       {:else if settings && page === 'general'}
-        <General {settings} {update} />
+        <General {settings} {update} onreset={(s) => { settings = s; applyReduceMotion(s.reduceMotion); refreshToday(); }} />
       {/if}
     </div>
     <footer>Blinkwell gives general guidance and is not a medical device.</footer>

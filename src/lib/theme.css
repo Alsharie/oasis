@@ -17,3 +17,14 @@
 * { box-sizing: border-box; }
 html, body { margin: 0; height: 100%; background: var(--bg); color: var(--text); font-family: var(--font); font-size: 13px; -webkit-font-smoothing: antialiased; user-select: none; }
 button { font: inherit; color: inherit; border: 0; cursor: pointer; }
+
+/* Reduce motion: no glows, pulses or transitions. The exercise player keeps
+   the motion the exercises need (the moving dot, the blink lid). */
+html[data-reduce-motion] *:not(.player, .player *),
+html[data-reduce-motion] *:not(.player, .player *)::before,
+html[data-reduce-motion] *:not(.player, .player *)::after {
+  animation: none !important;
+  transition: none !important;
+  box-shadow: none !important;
+  text-shadow: none !important;
+}

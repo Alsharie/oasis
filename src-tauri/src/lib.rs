@@ -34,6 +34,7 @@ pub fn run() {
             Some(vec!["--minimized"]),
         ))
         .plugin(tauri_plugin_notification::init())
+        .plugin(tauri_plugin_dialog::init())
         .setup(|app| {
             let handle = app.handle().clone();
             // Undo any warm/dim ramp left behind by a crash.
@@ -82,6 +83,8 @@ pub fn run() {
             commands::submit_checkin,
             commands::get_checkin_today,
             commands::get_checkin_series,
+            commands::export_csv,
+            commands::reset_all_data,
         ])
         .build(tauri::generate_context!())
         .expect("error while building tauri application")

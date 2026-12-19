@@ -2,6 +2,14 @@
   "$schema": "../gen/schemas/desktop-schema.json",
   "identifier": "default",
   "description": "Capability for Blinkwell windows",
-  "windows": ["main", "overlay-*", "training", "blink"],
-  "permissions": ["core:default"]
+  "windows": [
+    "main",
+    "overlay-*",
+    "training",
+    "blink"
+  ],
+  "permissions": [
+    "core:default",
+    "dialog:default"
+  ]
 }

@@ -150,6 +150,42 @@ impl History {
         Ok(out)
     }
 
+    /// All history as CSV: breaks, then training, then check-ins, each oldest first.
+    pub fn csv(&self) -> anyhow::Result<String> {
+        let mut out = String::from("type,at_iso,kind_or_score,outcome_or_symptoms\r\n");
+        let mut row = |cols: [&str; 4]| {
+            let line: Vec<String> = cols.iter().map(|c| csv_field(c)).collect();
+            out.push_str(&line.join(","));
+            out.push_str("\r\n");
+        };
+        let mut stmt = self.conn.prepare("SELECT at, kind, outcome FROM breaks ORDER BY at, id")?;
+        let rows = stmt.query_map([], |r| Ok((r.get::<_, i64>(0)?, r.get::<_, String>(1)?, r.get::<_, String>(2)?)))?;
+        for r in rows {
+            let (at, kind, outcome) = r?;
+            row(["break", &iso(at), &kind, &outcome]);
+        }
+        let mut stmt = self.conn.prepare("SELECT at, kind FROM training ORDER BY at, id")?;
+        let rows = stmt.query_map([], |r| Ok((r.get::<_, i64>(0)?, r.get::<_, String>(1)?)))?;
+        for r in rows {
+            let (at, kind) = r?;
+            row(["training", &iso(at), &kind, ""]);
+        }
+        let mut stmt = self.conn.prepare("SELECT at, score, symptoms FROM checkins ORDER BY at, id")?;
+        let rows = stmt.query_map([], |r| Ok((r.get::<_, i64>(0)?, r.get::<_, i64>(1)?, r.get::<_, String>(2)?)))?;
+        for r in rows {
+            let (at, score, symptoms) = r?;
+            let list: Vec<String> = serde_json::from_str(&symptoms).unwrap_or_default();
+            row(["checkin", &iso(at), &score.to_string(), &list.join(",")]);
+        }
+        Ok(out)
+    }
+
+    /// Delete every break, training session and check-in.
+    pub fn clear_all(&self) -> anyhow::Result<()> {
+        self.conn.execute_batch("DELETE FROM breaks; DELETE FROM training; DELETE FROM checkins;")?;
+        Ok(())
+    }
+
     /// Consecutive local days with training, ending today — or yesterday if
     /// today isn't done yet (the streak isn't lost until the day is over).
     pub fn training_streak(&self, now: i64) -> anyhow::Result<u32> {
@@ -166,14 +202,30 @@ impl History {
     }
 }
 
-/// Share of finished breaks that were taken, 0–100 (100 when none yet).
-/// Postpones are not final outcomes. Plan 4 replaces this formula.
-pub fn eye_score(s: &DaySummary) -> u8 {
+/// Today's eye score, 0–100: 60 % share of finished breaks taken (full when none yet;
+/// postpones aren't final), 20 % trained today, 20 % check-in score (half until checked in).
+pub fn eye_score(s: &DaySummary, trained_today: bool, checkin: Option<u8>) -> u8 {
     let total = s.taken + s.skipped + s.emergency_exits;
-    if total == 0 {
-        return 100;
+    let breaks = if total == 0 { 1.0 } else { s.taken as f64 / total as f64 };
+    let training = if trained_today { 20.0 } else { 0.0 };
+    let feel = match checkin {
+        Some(c) => 20.0 * (c.clamp(1, 5) - 1) as f64 / 4.0,
+        None => 10.0,
+    };
+    (60.0 * breaks + training + feel).round() as u8
+}
+
+/// One CSV field, quoted per RFC 4180 when it holds a comma, quote or line break.
+pub fn csv_field(v: &str) -> String {
+    if v.contains([',', '"', '\n', '\r']) {
+        format!("\"{}\"", v.replace('"', "\"\""))
+    } else {
+        v.to_string()
     }
-    ((100.0 * s.taken as f64 / total as f64).round()) as u8
+}
+
+fn iso(at: i64) -> String {
+    Local.timestamp_opt(at, 0).single().map(|t| t.to_rfc3339()).unwrap_or_default()
 }
 
 /// Local midnight to the next local midnight around `now` (unix seconds).
@@ -212,11 +264,45 @@ mod tests {
     }
 
     #[test]
-    fn eye_score_is_share_of_breaks_taken() {
-        assert_eq!(eye_score(&DaySummary { taken: 9, postponed: 4, skipped: 1, emergency_exits: 0 }), 90);
-        assert_eq!(eye_score(&DaySummary::default()), 100);
-        assert_eq!(eye_score(&DaySummary { taken: 0, postponed: 0, skipped: 2, emergency_exits: 0 }), 0);
-        assert_eq!(eye_score(&DaySummary { taken: 2, postponed: 0, skipped: 0, emergency_exits: 1 }), 67);
+    fn eye_score_full_formula() {
+        let all = DaySummary { taken: 4, postponed: 2, skipped: 0, emergency_exits: 0 };
+        assert_eq!(eye_score(&all, true, Some(5)), 100);
+        assert_eq!(eye_score(&DaySummary::default(), false, None), 70);
+        let half = DaySummary { taken: 1, postponed: 0, skipped: 1, emergency_exits: 0 };
+        assert_eq!(eye_score(&half, false, Some(1)), 30);
+        assert_eq!(eye_score(&half, true, Some(3)), 60);
+    }
+
+    #[test]
+    fn csv_escapes_and_lists_all_rows() {
+        assert_eq!(csv_field("plain"), "plain");
+        assert_eq!(csv_field("a,b"), "\"a,b\"");
+        assert_eq!(csv_field("say \"hi\""), "\"say \"\"hi\"\"\"");
+        assert_eq!(csv_field("line\nbreak"), "\"line\nbreak\"");
+        let h = History::open_in_memory().unwrap();
+        h.record(1_000, BreakKind::Short, Outcome::Taken).unwrap();
+        h.record(2_000, BreakKind::Long, Outcome::Skipped).unwrap();
+        h.record_training(3_000, "mini").unwrap();
+        h.record_checkin(4_000, 2, &["dry".to_string(), "flashes".to_string()]).unwrap();
+        let csv = h.csv().unwrap();
+        let lines: Vec<&str> = csv.lines().collect();
+        assert_eq!(lines[0], "type,at_iso,kind_or_score,outcome_or_symptoms");
+        assert_eq!(lines.len(), 5);
+        let iso = |t: i64| Local.timestamp_opt(t, 0).unwrap().to_rfc3339();
+        assert_eq!(lines[1], format!("break,{},short,taken", iso(1_000)));
+        assert_eq!(lines[2], format!("break,{},long,skipped", iso(2_000)));
+        assert_eq!(lines[3], format!("training,{},mini,", iso(3_000)));
+        assert_eq!(lines[4], format!("checkin,{},2,\"dry,flashes\"", iso(4_000)));
+    }
+
+    #[test]
+    fn reset_clears_everything() {
+        let h = History::open_in_memory().unwrap();
+        h.record(10, BreakKind::Short, Outcome::Taken).unwrap();
+        h.record_training(10, "full").unwrap();
+        h.record_checkin(10, 4, &[]).unwrap();
+        h.clear_all().unwrap();
+        assert_eq!(h.csv().unwrap().lines().count(), 1);
     }
 
     #[test]
