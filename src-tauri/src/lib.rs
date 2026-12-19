@@ -1,3 +1,5 @@
+mod settings;
+
 use tauri_plugin_autostart::MacosLauncher;
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
