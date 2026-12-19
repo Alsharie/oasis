@@ -1,1 +1,83 @@
-<h1>EyeGuard</h1>
+<script lang="ts">
+  import { onMount } from 'svelte';
+  import { getSettings, getSnapshot, getToday, onSnapshot, saveSettings } from '$lib/api';
+  import { debounce } from '$lib/debounce';
+  import type { Settings, Snapshot, TodayStats } from '$lib/types';
+  import Sidebar, { type Page } from './Sidebar.svelte';
+  import Breaks from './pages/Breaks.svelte';
+  import General from './pages/General.svelte';
+  import Overview from './pages/Overview.svelte';
+
+  let page = $state<Page>('overview');
+  let snap = $state<Snapshot | null>(null);
+  let settings = $state<Settings | null>(null);
+  let today = $state<TodayStats | null>(null);
+
+  const save = debounce(async (s: Settings) => {
+    settings = await saveSettings(s);
+  }, 300);
+
+  function update(patch: Partial<Settings>) {
+    if (!settings) return;
+    settings = { ...settings, ...patch };
+    save($state.snapshot(settings));
+  }
+
+  async function refreshToday() {
+    today = await getToday();
+  }
+
+  onMount(() => {
+    let unlisten: (() => void) | undefined;
+    (async () => {
+      [snap, settings] = await Promise.all([getSnapshot(), getSettings()]);
+      await refreshToday();
+      unlisten = await onSnapshot((s) => {
+        // A break just ended (or was dodged): today's numbers changed.
+        if (snap?.phase === 'breaking' && s.phase !== 'breaking') refreshToday();
+        snap = s;
+      });
+    })();
+    return () => unlisten?.();
+  });
+</script>
+
+<div class="shell">
+  <Sidebar {page} onselect={(p) => (page = p)} />
+  <main>
+    <div class="content">
+      {#if page === 'overview'}
+        <Overview {snap} {today} />
+      {:else if settings && page === 'breaks'}
+        <Breaks {settings} {update} />
+      {:else if settings && page === 'general'}
+        <General {settings} {update} />
+      {/if}
+    </div>
+    <footer>EyeGuard gives general guidance and is not a medical device.</footer>
+  </main>
+</div>
+
+<style>
+  .shell {
+    display: flex;
+    height: 100vh;
+  }
+  main {
+    flex: 1;
+    display: flex;
+    flex-direction: column;
+    min-width: 0;
+  }
+  .content {
+    flex: 1;
+    padding: 24px 28px;
+    overflow-y: auto;
+  }
+  footer {
+    padding: 10px 28px;
+    border-top: 1px solid var(--line);
+    color: var(--dim);
+    font-size: 11px;
+  }
+</style>

@@ -1,0 +1,102 @@
+<script lang="ts">
+  import Ring from '$lib/components/Ring.svelte';
+  import { pause, resume, takeBreakNow } from '$lib/api';
+  import { formatClock } from '$lib/format';
+  import type { Snapshot, TodayStats } from '$lib/types';
+
+  let { snap, today }: { snap: Snapshot | null; today: TodayStats | null } = $props();
+
+  const sub = $derived.by(() => {
+    if (!snap) return '';
+    if (snap.phase === 'breaking') return 'on break';
+    if (snap.phase === 'paused') return 'paused';
+    if (snap.phase === 'held') return 'waiting for call to end';
+    return snap.nextKind === 'long' ? 'next long break' : 'next break';
+  });
+  const progress = $derived(snap ? 1 - snap.secsToNext / snap.nextInterval : 0);
+  const finished = $derived(
+    today ? today.summary.taken + today.summary.skipped + today.summary.emergencyExits : 0,
+  );
+</script>
+
+<h2>Overview</h2>
+<div class="hero">
+  <Ring {progress} label={formatClock(snap?.secsToNext ?? 0)} {sub} />
+  <div class="stats">
+    <div class="stat">
+      <span>Breaks today</span>
+      <b class="teal">{today?.summary.taken ?? 0} / {finished}</b>
+    </div>
+    <div class="stat">
+      <span>Eye score</span>
+      <b class="violet">{today?.eyeScore ?? 100}</b>
+    </div>
+  </div>
+</div>
+<div class="actions">
+  <button class="primary" disabled={snap?.phase === 'breaking'} onclick={() => takeBreakNow()}>Take break now</button>
+  {#if snap?.phase === 'paused'}
+    <button onclick={() => resume()}>Resume</button>
+  {:else}
+    <button disabled={snap?.phase === 'breaking'} onclick={() => pause(60)}>Pause 1h</button>
+  {/if}
+</div>
+
+<style>
+  h2 {
+    margin: 0 0 18px;
+    font-size: 18px;
+    font-weight: 600;
+  }
+  .hero {
+    display: flex;
+    gap: 22px;
+    align-items: center;
+  }
+  .stats {
+    flex: 1;
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
+  }
+  .stat {
+    background: var(--card);
+    border-radius: 12px;
+    padding: 12px 16px;
+    color: var(--muted);
+    font-size: 12px;
+  }
+  .stat b {
+    display: block;
+    font-size: 26px;
+    margin-top: 4px;
+    font-variant-numeric: tabular-nums;
+  }
+  .teal {
+    color: var(--accent);
+  }
+  .violet {
+    color: var(--violet);
+  }
+  .actions {
+    display: flex;
+    gap: 12px;
+    margin-top: 22px;
+  }
+  .actions button {
+    flex: 1;
+    padding: 11px;
+    border-radius: 10px;
+    background: var(--card);
+  }
+  .actions .primary {
+    background: var(--accent);
+    color: var(--accent-ink);
+    font-weight: 600;
+    box-shadow: 0 0 18px #2dd4bf40;
+  }
+  .actions button:disabled {
+    opacity: 0.45;
+    cursor: default;
+  }
+</style>
