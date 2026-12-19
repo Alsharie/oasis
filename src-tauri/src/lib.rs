@@ -1,3 +1,4 @@
+mod training;
 mod commands;
 mod engine;
 mod history;
