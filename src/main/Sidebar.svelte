@@ -1,11 +1,12 @@
 <script lang="ts">
-  export type Page = 'overview' | 'breaks' | 'training' | 'dryeye' | 'general';
+  export type Page = 'overview' | 'breaks' | 'training' | 'dryeye' | 'screen' | 'general';
   let { page, onselect }: { page: Page; onselect: (p: Page) => void } = $props();
   const items: { id: Page; icon: string; label: string }[] = [
     { id: 'overview', icon: '🏠', label: 'Overview' },
     { id: 'breaks', icon: '⏱', label: 'Breaks' },
     { id: 'training', icon: '🎯', label: 'Eye training' },
     { id: 'dryeye', icon: '💧', label: 'Dry eye' },
+    { id: 'screen', icon: '🌙', label: 'Screen & light' },
     { id: 'general', icon: '⚙', label: 'General' },
   ];
 </script>

@@ -9,6 +9,7 @@
   import Overview from './pages/Overview.svelte';
   import Training from './pages/Training.svelte';
   import DryEye from './pages/DryEye.svelte';
+  import Screen from './pages/Screen.svelte';
 
   let page = $state<Page>('overview');
   let snap = $state<Snapshot | null>(null);
@@ -58,6 +59,8 @@
         <Training {settings} {update} />
       {:else if settings && page === 'dryeye'}
         <DryEye {settings} {update} />
+      {:else if settings && page === 'screen'}
+        <Screen {settings} {update} />
       {:else if settings && page === 'general'}
         <General {settings} {update} />
       {/if}

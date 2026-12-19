@@ -1,3 +1,4 @@
+mod screen;
 mod blink;
 mod training;
 mod commands;
@@ -34,6 +35,8 @@ pub fn run() {
         .plugin(tauri_plugin_notification::init())
         .setup(|app| {
             let handle = app.handle().clone();
+            // Undo any warm/dim ramp left behind by a crash.
+            screen::reset();
             let state = AppState::init(&handle)?;
             let (first_run, start_with_windows) = (state.first_run, state.settings.lock().unwrap().start_with_windows);
             app.manage(Arc::new(state));
@@ -73,7 +76,15 @@ pub fn run() {
             commands::start_training,
             commands::finish_training,
             commands::mark_exercise_seen,
+            commands::get_screen_status,
+            commands::kelvin_rgb,
         ])
-        .run(tauri::generate_context!())
-        .expect("error while running tauri application");
+        .build(tauri::generate_context!())
+        .expect("error while building tauri application")
+        .run(|_app, event| {
+            if let tauri::RunEvent::Exit = event {
+                // Never leave the screen warm or dim after quitting.
+                screen::reset();
+            }
+        });
 }

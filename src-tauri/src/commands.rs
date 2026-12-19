@@ -192,6 +192,27 @@ pub fn finish_training(app: AppHandle, kind: String) -> Result<u32, String> {
     Ok(streak)
 }
 
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ScreenStatus {
+    pub supported: bool,
+    pub night_light: bool,
+}
+
+#[tauri::command]
+pub fn get_screen_status() -> ScreenStatus {
+    ScreenStatus {
+        supported: !crate::screen::UNSUPPORTED.load(std::sync::atomic::Ordering::SeqCst),
+        night_light: crate::screen::night_light_on(),
+    }
+}
+
+/// Preview colour for a colour temperature, as 0..1 channel multipliers.
+#[tauri::command]
+pub fn kelvin_rgb(kelvin: u32) -> (f32, f32, f32) {
+    crate::screen::kelvin_to_rgb(kelvin)
+}
+
 #[tauri::command]
 pub fn mark_exercise_seen(app: AppHandle, exercise: Exercise) {
     let state = st(&app);

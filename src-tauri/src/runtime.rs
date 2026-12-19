@@ -1,6 +1,7 @@
 //! The 1-second loop and the single place engine events take effect.
 
 use crate::blink::BlinkTimer;
+use crate::screen::ScreenCtl;
 use crate::engine::{EngineEvent, Outcome, Phase, Snapshot};
 use crate::state::{AppState, now_secs};
 use crate::{overlay, tray};
@@ -20,13 +21,16 @@ static REMINDER_SENT: std::sync::Mutex<Option<chrono::NaiveDate>> = std::sync::M
 pub fn spawn(app: AppHandle) {
     std::thread::spawn(move || {
         let mut blink = BlinkTimer::new(600);
+        let mut screen = ScreenCtl::default();
         let mut last = now_secs();
+        warn_night_light(&app);
         loop {
             std::thread::sleep(StdDuration::from_secs(1));
             let now = now_secs();
             let gap = now.saturating_sub(last).min(60);
             last = now;
             tick_once(&app, &mut blink, gap);
+            update_screen(&app, &mut screen);
         }
     });
 }
@@ -50,6 +54,23 @@ fn tick_once(app: &AppHandle, blink: &mut BlinkTimer, gap: u64) {
     }
     if now_secs() % 30 == 0 {
         training_reminder(app);
+    }
+}
+
+fn update_screen(app: &AppHandle, ctl: &mut ScreenCtl) {
+    let s = app.state::<Arc<AppState>>().settings.lock().unwrap().clone();
+    ctl.update(s.screen_warmth, s.evening_hour, s.morning_hour, s.evening_kelvin, s.evening_brightness);
+}
+
+fn warn_night_light(app: &AppHandle) {
+    let on = app.state::<Arc<AppState>>().settings.lock().unwrap().screen_warmth;
+    if on && crate::screen::night_light_on() {
+        let _ = app
+            .notification()
+            .builder()
+            .title("Blinkwell")
+            .body("Windows Night Light is also on — use one of them so the screen isn't double-warmed.")
+            .show();
     }
 }
 

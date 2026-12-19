@@ -31,3 +31,10 @@ export const markExerciseSeen = (exercise: Exercise) => invoke<void>('mark_exerc
 export function onTodayChanged(cb: () => void): Promise<() => void> {
   return listen(TODAY_EVENT, () => cb());
 }
+
+export interface ScreenStatus {
+  supported: boolean;
+  nightLight: boolean;
+}
+export const getScreenStatus = () => invoke<ScreenStatus>('get_screen_status');
+export const kelvinRgb = (kelvin: number) => invoke<[number, number, number]>('kelvin_rgb', { kelvin });
