@@ -75,7 +75,7 @@
   <div class="clock">{formatClock(left)}</div>
   <div class="bar"><i style="width: {progress * 100}%"></i></div>
 
-  {#if snap?.canDodge}
+  {#if snap?.phase === 'breaking' && snap.canDodge}
     <div class="acts">
       <button onclick={() => postpone()}>Postpone {snap.postponeMinutes} min</button>
       <button onclick={() => skip()}>Skip</button>

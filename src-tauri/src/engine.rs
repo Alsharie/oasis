@@ -10,6 +10,9 @@ pub const IDLE_SHORT_SECS: u64 = 120;
 pub const GAP_SECS: u64 = 5;
 /// A short break is replaced by the long one if the long is due within this window.
 pub const LONG_MERGE_SECS: u64 = 300;
+/// A break held for a call/full screen starts anyway after this long, so a stuck
+/// "microphone in use" reading can never turn breaks off for good.
+pub const MAX_HOLD_SECS: u64 = 90 * 60;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "lowercase")]
@@ -113,6 +116,7 @@ pub struct Engine {
     heads_up_sent: bool,
     dodges: u8,
     held: bool,
+    held_since: Option<u64>,
     paused_until: Option<u64>,
 }
 
@@ -128,6 +132,7 @@ impl Engine {
             heads_up_sent: false,
             dodges: 0,
             held: false,
+            held_since: None,
             paused_until: None,
         }
     }
@@ -155,10 +160,14 @@ impl Engine {
             return ev;
         }
 
+        // While a full-screen app or call is on, no input doesn't mean rest:
+        // the eyes are on the screen. Sleep/lock gaps still count.
+        let hold = self.cfg.respect_suppression && suppressed;
+        let input_idle = if hold { 0 } else { idle_secs };
         let eff = if gap > GAP_SECS {
-            idle_secs.max(gap)
+            input_idle.max(gap)
         } else if self.cfg.idle_counts_as_break {
-            idle_secs
+            input_idle
         } else {
             0
         };
@@ -172,14 +181,14 @@ impl Engine {
             return ev;
         }
 
-        let hold = self.cfg.respect_suppression && suppressed;
         let (kind, secs) = self.next();
         if !hold && !self.heads_up_sent && self.cfg.heads_up_secs > 0 && secs > 0 && secs <= self.cfg.heads_up_secs {
             self.heads_up_sent = true;
             ev.push(EngineEvent::HeadsUp(kind));
         }
         if let Some(kind) = self.due_kind() {
-            if hold {
+            let since = *self.held_since.get_or_insert(now);
+            if hold && now.saturating_sub(since) < MAX_HOLD_SECS {
                 self.held = true;
             } else {
                 self.start(kind, now, &mut ev);
@@ -205,6 +214,7 @@ impl Engine {
         self.dodges = 0;
         self.heads_up_sent = false;
         self.held = false;
+        self.held_since = None;
     }
 
     fn short_left(&self) -> u64 {
@@ -230,6 +240,7 @@ impl Engine {
     fn start(&mut self, kind: BreakKind, now: u64, ev: &mut Vec<EngineEvent>) {
         let ends_at = now + self.duration(kind);
         self.held = false;
+        self.held_since = None;
         self.breaking = Some(ActiveBreak { kind, started_at: now, ends_at });
         ev.push(EngineEvent::BreakStarted { kind, ends_at });
     }
@@ -315,6 +326,7 @@ impl Engine {
         }
         self.paused_until = Some(until);
         self.held = false;
+        self.held_since = None;
         Ok(())
     }
 
@@ -681,5 +693,31 @@ mod tests {
         let s = e.snapshot(t);
         assert_eq!(s.phase, Phase::Breaking);
         assert_eq!((s.break_kind, s.break_secs_left, s.break_total), (Some(BreakKind::Short), Some(15), Some(20)));
+    }
+
+    #[test]
+    fn held_break_starts_after_90_min_anyway() {
+        let (mut e, mut t) = (Engine::new(cfg(), 0), 0);
+        assert!(started(&run_s(&mut e, &mut t, 1200 + MAX_HOLD_SECS - 1, true)).is_empty());
+        assert_eq!(started(&run_s(&mut e, &mut t, 1, true)).len(), 1);
+    }
+
+    #[test]
+    fn idle_during_fullscreen_is_not_a_break() {
+        let (mut e, mut t) = (Engine::new(cfg(), 0), 0);
+        let mut v = Vec::new();
+        for i in 1..=600u64 {
+            t += 1;
+            v.extend(e.tick(t, i, true));
+        }
+        assert!(!v.iter().any(|x| matches!(x, EngineEvent::IdleBreak(_))));
+        assert_eq!(e.short_active, 600, "watching counts as screen time");
+    }
+
+    #[test]
+    fn sleep_gap_counts_even_when_suppressed() {
+        let (mut e, mut t) = (Engine::new(cfg(), 0), 0);
+        run(&mut e, &mut t, 100, 0);
+        assert_eq!(e.tick(t + 3600, 0, true), vec![EngineEvent::IdleBreak(BreakKind::Long)]);
     }
 }

@@ -15,8 +15,36 @@ struct TrayHandles {
     resume: MenuItem<Wry>,
     active_icon: Image<'static>,
     paused_icon: Image<'static>,
-    last_text: Mutex<String>,
-    last_paused: Mutex<Option<bool>>,
+    cache: Mutex<TrayCache>,
+}
+
+/// What the tray currently shows, to skip no-op updates.
+#[derive(Default)]
+pub struct TrayCache {
+    text: String,
+    paused: Option<bool>,
+}
+
+/// What changed since the last update.
+#[derive(Debug, Default)]
+pub struct TrayDelta {
+    pub text: Option<String>,
+    pub paused: Option<bool>,
+}
+
+pub fn diff(cache: &mut TrayCache, snap: &Snapshot) -> TrayDelta {
+    let text = status_text(snap);
+    let paused = snap.phase == Phase::Paused;
+    TrayDelta {
+        text: (cache.text != text).then(|| {
+            cache.text = text.clone();
+            text
+        }),
+        paused: (cache.paused != Some(paused)).then(|| {
+            cache.paused = Some(paused);
+            paused
+        }),
+    }
 }
 
 pub fn status_text(snap: &Snapshot) -> String {
@@ -109,32 +137,36 @@ pub fn build(app: &AppHandle) -> tauri::Result<()> {
         resume,
         active_icon,
         paused_icon,
-        last_text: Mutex::new(String::new()),
-        last_paused: Mutex::new(None),
+        cache: Mutex::new(TrayCache::default()),
     });
     Ok(())
 }
 
 /// Refresh the status line, tooltip and icon — only when something changed.
+///
+/// Rule: never hold a lock across a Tauri UI call. Those calls block on the main
+/// thread when made from another thread, and the main thread also calls this
+/// (via commands) — holding a lock there deadlocks the app. So: work out the
+/// change under the lock, drop it, then hand the UI calls to the main thread
+/// without waiting.
 pub fn update(app: &AppHandle, snap: &Snapshot) {
     let Some(h) = app.try_state::<TrayHandles>() else { return };
-    let text = status_text(snap);
-    {
-        let mut last = h.last_text.lock().unwrap();
-        if *last != text {
-            let _ = h.status.set_text(&text);
-            let _ = h.tray.set_tooltip(Some(format!("EyeGuard — {text}")));
-            *last = text;
+    let delta = diff(&mut h.cache.lock().unwrap(), snap);
+    if delta.text.is_none() && delta.paused.is_none() {
+        return;
+    }
+    let (tray, status, resume) = (h.tray.clone(), h.status.clone(), h.resume.clone());
+    let (active, paused_icon) = (h.active_icon.clone(), h.paused_icon.clone());
+    let _ = app.run_on_main_thread(move || {
+        if let Some(text) = delta.text {
+            let _ = status.set_text(&text);
+            let _ = tray.set_tooltip(Some(format!("EyeGuard — {text}")));
         }
-    }
-    let paused = snap.phase == Phase::Paused;
-    let mut last = h.last_paused.lock().unwrap();
-    if *last != Some(paused) {
-        let icon = if paused { &h.paused_icon } else { &h.active_icon };
-        let _ = h.tray.set_icon(Some(icon.clone()));
-        let _ = h.resume.set_enabled(paused);
-        *last = Some(paused);
-    }
+        if let Some(paused) = delta.paused {
+            let _ = tray.set_icon(Some(if paused { paused_icon } else { active }));
+            let _ = resume.set_enabled(paused);
+        }
+    });
 }
 
 #[cfg(test)]
@@ -172,5 +204,16 @@ mod tests {
         let px = greyscale(&[200, 100, 0, 128]);
         assert_eq!(px[3], 128);
         assert!(px[0] == px[1] && px[1] == px[2]);
+    }
+
+    #[test]
+    fn tray_diff_reports_only_changes() {
+        let mut c = TrayCache::default();
+        let d = diff(&mut c, &snap(Phase::Running, 372, None));
+        assert_eq!((d.text.as_deref(), d.paused), (Some("Next break in 7 min"), Some(false)));
+        let d = diff(&mut c, &snap(Phase::Running, 370, None));
+        assert_eq!((d.text, d.paused), (None, None));
+        let d = diff(&mut c, &snap(Phase::Paused, 0, None));
+        assert_eq!((d.text.as_deref(), d.paused), (Some("Paused"), Some(true)));
     }
 }

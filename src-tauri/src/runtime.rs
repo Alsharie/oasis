@@ -26,6 +26,7 @@ fn tick_once(app: &AppHandle) {
     let events = st.engine.lock().unwrap().tick(now_secs(), idle, suppressed);
     apply_events(app, events);
     emit_snapshot(app);
+    overlay::reconcile_now(app);
 }
 
 pub fn apply_events(app: &AppHandle, events: Vec<EngineEvent>) {

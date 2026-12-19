@@ -73,6 +73,19 @@ pub fn load(path: &Path) -> Settings {
     }
 }
 
+/// Load settings, writing the defaults on first launch so the next launch isn't
+/// mistaken for a first run. Returns `(settings, first_run)`.
+pub fn load_or_init(path: &Path) -> (Settings, bool) {
+    if path.exists() {
+        return (load(path), false);
+    }
+    let s = Settings::default();
+    if let Err(e) = save(path, &s) {
+        eprintln!("settings: {e}");
+    }
+    (s, true)
+}
+
 /// Save atomically (temp file + rename), creating parent folders.
 pub fn save(path: &Path, s: &Settings) -> anyhow::Result<()> {
     if let Some(dir) = path.parent() {
@@ -161,5 +174,14 @@ mod tests {
         let s = Settings { short_interval_min: 30, postpone_limit: 0, sounds: false, ..Default::default() };
         save(&p, &s).unwrap();
         assert_eq!(load(&p), s);
+    }
+
+    #[test]
+    fn load_or_init_writes_defaults_once() {
+        let dir = tempfile::tempdir().unwrap();
+        let p = dir.path().join("settings.json");
+        assert_eq!(load_or_init(&p), (Settings::default(), true));
+        assert!(p.exists());
+        assert_eq!(load_or_init(&p), (Settings::default(), false));
     }
 }

@@ -26,8 +26,7 @@ pub fn now_secs() -> u64 {
 impl AppState {
     pub fn init(app: &AppHandle) -> anyhow::Result<AppState> {
         let settings_path = app.path().app_config_dir()?.join("settings.json");
-        let first_run = !settings_path.exists();
-        let s = settings::load(&settings_path);
+        let (s, first_run) = settings::load_or_init(&settings_path);
         let db_path = app.path().app_data_dir()?.join("history.db");
         let history = History::open(&db_path).or_else(|e| {
             eprintln!("history: cannot open {}: {e}; using memory", db_path.display());
