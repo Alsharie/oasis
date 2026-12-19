@@ -1,5 +1,6 @@
 //! User settings: defaults from the spec, clamped to safe ranges, stored as JSON.
 
+use crate::training::{Difficulty, Exercise};
 use serde::{Deserialize, Serialize};
 use std::fs;
 use std::path::Path;
@@ -18,6 +19,21 @@ pub struct Settings {
     pub heads_up: bool,
     pub sounds: bool,
     pub start_with_windows: bool,
+    pub training_in_long_breaks: bool,
+    pub training_reminder: bool,
+    pub training_reminder_hour: u32,
+    pub difficulty: Difficulty,
+    pub seen_exercises: Vec<Exercise>,
+    pub blink_reminders: bool,
+    pub blink_every_min: u32,
+    pub screen_warmth: bool,
+    pub evening_hour: u32,
+    pub morning_hour: u32,
+    pub evening_kelvin: u32,
+    pub evening_brightness: u32,
+    pub posture_nudges: bool,
+    pub reduce_motion: bool,
+    pub workspace_done: bool,
 }
 
 impl Default for Settings {
@@ -34,6 +50,21 @@ impl Default for Settings {
             heads_up: true,
             sounds: true,
             start_with_windows: true,
+            training_in_long_breaks: true,
+            training_reminder: false,
+            training_reminder_hour: 17,
+            difficulty: Difficulty::Auto,
+            seen_exercises: Vec::new(),
+            blink_reminders: true,
+            blink_every_min: 10,
+            screen_warmth: true,
+            evening_hour: 20,
+            morning_hour: 7,
+            evening_kelvin: 4500,
+            evening_brightness: 90,
+            posture_nudges: true,
+            reduce_motion: false,
+            workspace_done: false,
         }
     }
 }
@@ -48,6 +79,13 @@ impl Settings {
         self.long_duration_min = self.long_duration_min.clamp(1, 15);
         self.postpone_limit = self.postpone_limit.min(3);
         self.postpone_minutes = self.postpone_minutes.clamp(1, 15);
+        self.training_reminder_hour = self.training_reminder_hour.clamp(8, 22);
+        self.blink_every_min = self.blink_every_min.clamp(5, 30);
+        self.evening_hour = self.evening_hour.clamp(16, 23);
+        self.morning_hour = self.morning_hour.clamp(4, 11);
+        self.evening_kelvin = self.evening_kelvin.clamp(3400, 6500);
+        self.evening_brightness = self.evening_brightness.clamp(70, 100);
+        self.seen_exercises.dedup();
         if self.long_interval_min <= self.short_interval_min {
             self.long_interval_min = (self.short_interval_min + 10).min(180);
         }
@@ -183,5 +221,32 @@ mod tests {
         assert_eq!(load_or_init(&p), (Settings::default(), true));
         assert!(p.exists());
         assert_eq!(load_or_init(&p), (Settings::default(), false));
+    }
+
+    #[test]
+    fn new_settings_defaults_and_clamps() {
+        let dir = tempfile::tempdir().unwrap();
+        let p = dir.path().join("settings.json");
+        fs::write(&p, r#"{"shortIntervalMin": 20}"#).unwrap();
+        let s = load(&p);
+        assert!(s.training_in_long_breaks && !s.training_reminder && s.blink_reminders && s.screen_warmth);
+        assert!(s.posture_nudges && !s.reduce_motion && !s.workspace_done);
+        assert_eq!(s.difficulty, Difficulty::Auto);
+        assert_eq!((s.training_reminder_hour, s.blink_every_min), (17, 10));
+        assert_eq!((s.evening_hour, s.morning_hour, s.evening_kelvin, s.evening_brightness), (20, 7, 4500, 90));
+        assert!(s.seen_exercises.is_empty());
+
+        let s = Settings {
+            training_reminder_hour: 3,
+            blink_every_min: 99,
+            evening_hour: 2,
+            morning_hour: 20,
+            evening_kelvin: 1000,
+            evening_brightness: 10,
+            ..Default::default()
+        }
+        .sanitized();
+        assert_eq!((s.training_reminder_hour, s.blink_every_min), (8, 30));
+        assert_eq!((s.evening_hour, s.morning_hour, s.evening_kelvin, s.evening_brightness), (16, 11, 3400, 70));
     }
 }

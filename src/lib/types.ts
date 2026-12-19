@@ -2,6 +2,14 @@
 
 export type BreakKind = 'short' | 'long';
 export type Phase = 'running' | 'paused' | 'held' | 'breaking';
+export type Exercise = 'follow-dot' | 'jump-dot' | 'near-far' | 'finger-to-nose' | 'slow-blinks' | 'palming';
+export type Difficulty = 'easy' | 'auto' | 'hard';
+
+export interface Step {
+  exercise: Exercise;
+  secs: number;
+  speed: number;
+}
 
 export interface Snapshot {
   phase: Phase;
@@ -28,6 +36,21 @@ export interface Settings {
   headsUp: boolean;
   sounds: boolean;
   startWithWindows: boolean;
+  trainingInLongBreaks: boolean;
+  trainingReminder: boolean;
+  trainingReminderHour: number;
+  difficulty: Difficulty;
+  seenExercises: Exercise[];
+  blinkReminders: boolean;
+  blinkEveryMin: number;
+  screenWarmth: boolean;
+  eveningHour: number;
+  morningHour: number;
+  eveningKelvin: number;
+  eveningBrightness: number;
+  postureNudges: boolean;
+  reduceMotion: boolean;
+  workspaceDone: boolean;
 }
 
 export interface DaySummary {

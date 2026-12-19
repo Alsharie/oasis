@@ -55,7 +55,12 @@ impl History {
                 kind TEXT NOT NULL,
                 outcome TEXT NOT NULL
              );
-             CREATE INDEX IF NOT EXISTS breaks_at ON breaks(at);",
+             CREATE INDEX IF NOT EXISTS breaks_at ON breaks(at);
+             CREATE TABLE IF NOT EXISTS training (
+                id INTEGER PRIMARY KEY,
+                at INTEGER NOT NULL,
+                kind TEXT NOT NULL
+             );",
         )?;
         Ok(History { conn })
     }
@@ -86,6 +91,37 @@ impl History {
             }
         }
         Ok(s)
+    }
+}
+
+impl History {
+    /// `kind` is "mini" (in a long break) or "full" (5-minute session).
+    pub fn record_training(&self, at: i64, kind: &str) -> anyhow::Result<()> {
+        self.conn.execute("INSERT INTO training (at, kind) VALUES (?1, ?2)", params![at, kind])?;
+        Ok(())
+    }
+
+    pub fn training_count(&self, from: i64, to: i64) -> anyhow::Result<u32> {
+        Ok(self.conn.query_row(
+            "SELECT COUNT(*) FROM training WHERE at >= ?1 AND at < ?2",
+            params![from, to],
+            |r| r.get(0),
+        )?)
+    }
+
+    /// Consecutive local days with training, ending today — or yesterday if
+    /// today isn't done yet (the streak isn't lost until the day is over).
+    pub fn training_streak(&self, now: i64) -> anyhow::Result<u32> {
+        let mut day = local_day_bounds(now);
+        if self.training_count(day.0, day.1)? == 0 {
+            day = local_day_bounds(day.0 - 1);
+        }
+        let mut streak = 0;
+        while self.training_count(day.0, day.1)? > 0 {
+            streak += 1;
+            day = local_day_bounds(day.0 - 1);
+        }
+        Ok(streak)
     }
 }
 
@@ -160,5 +196,42 @@ mod tests {
         let (from, to) = local_day_bounds(now);
         assert!(from <= now && now < to);
         assert!((82_800..=90_000).contains(&(to - from)));
+    }
+
+    /// Noon, `k` local days before the day containing `now`.
+    fn noon_days_ago(now: i64, k: i64) -> i64 {
+        let (start, _) = local_day_bounds(now);
+        let (s, _) = local_day_bounds(start - k * 86_400 + 43_200);
+        s + 43_200
+    }
+
+    #[test]
+    fn streak_counts_consecutive_days() {
+        let now = chrono::Local::now().timestamp();
+        let h = History::open_in_memory().unwrap();
+        assert_eq!(h.training_streak(now).unwrap(), 0);
+        for k in [0, 1, 2] {
+            h.record_training(noon_days_ago(now, k), "mini").unwrap();
+        }
+        h.record_training(noon_days_ago(now, 4), "full").unwrap();
+        assert_eq!(h.training_streak(now).unwrap(), 3);
+
+        let h = History::open_in_memory().unwrap();
+        h.record_training(noon_days_ago(now, 1), "full").unwrap();
+        h.record_training(noon_days_ago(now, 2), "full").unwrap();
+        assert_eq!(h.training_streak(now).unwrap(), 2, "today not done yet still keeps yesterday's streak");
+
+        let h = History::open_in_memory().unwrap();
+        h.record_training(noon_days_ago(now, 2), "full").unwrap();
+        assert_eq!(h.training_streak(now).unwrap(), 0);
+    }
+
+    #[test]
+    fn training_count_in_range() {
+        let h = History::open_in_memory().unwrap();
+        h.record_training(10, "mini").unwrap();
+        h.record_training(20, "full").unwrap();
+        h.record_training(30, "full").unwrap();
+        assert_eq!(h.training_count(10, 30).unwrap(), 2);
     }
 }
