@@ -13,19 +13,46 @@ use std::sync::Arc;
 use tauri::Manager;
 use tauri_plugin_autostart::MacosLauncher;
 
+pub fn show_main(app: &tauri::AppHandle) {
+    if let Some(w) = app.get_webview_window("main") {
+        let _ = w.show();
+        let _ = w.unminimize();
+        let _ = w.set_focus();
+    }
+}
+
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
     tauri::Builder::default()
-        .plugin(tauri_plugin_single_instance::init(|_app, _args, _cwd| {}))
+        .plugin(tauri_plugin_single_instance::init(|app, _args, _cwd| show_main(app)))
         .plugin(tauri_plugin_autostart::init(
             MacosLauncher::LaunchAgent,
             Some(vec!["--minimized"]),
         ))
         .plugin(tauri_plugin_notification::init())
         .setup(|app| {
-            let state = AppState::init(app.handle())?;
+            let handle = app.handle().clone();
+            let state = AppState::init(&handle)?;
+            let (first_run, start_with_windows) = (state.first_run, state.settings.lock().unwrap().start_with_windows);
             app.manage(Arc::new(state));
-            runtime::spawn(app.handle().clone());
+            tray::build(&handle)?;
+
+            // Closing the window only hides it; "Quit" in the tray exits.
+            if let Some(main) = handle.get_webview_window("main") {
+                let w = main.clone();
+                main.on_window_event(move |ev| {
+                    if let tauri::WindowEvent::CloseRequested { api, .. } = ev {
+                        api.prevent_close();
+                        let _ = w.hide();
+                    }
+                });
+            }
+            commands::apply_autostart(&handle, start_with_windows);
+            let minimized = std::env::args().any(|a| a == "--minimized");
+            if first_run || !minimized {
+                show_main(&handle);
+            }
+            runtime::spawn(handle);
             Ok(())
         })
         .invoke_handler(tauri::generate_handler![

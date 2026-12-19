@@ -60,7 +60,12 @@ pub fn save_settings(app: AppHandle, settings: Settings) -> Settings {
     s
 }
 
+/// Match Windows autostart to the setting. Skipped in debug builds so a dev
+/// binary never registers itself to start with Windows.
 pub fn apply_autostart(app: &AppHandle, on: bool) {
+    if cfg!(debug_assertions) {
+        return;
+    }
     let al = app.autolaunch();
     let res = if on { al.enable() } else { al.disable() };
     if let Err(e) = res {
