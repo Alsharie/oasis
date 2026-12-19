@@ -1,8 +1,9 @@
 import { invoke } from '@tauri-apps/api/core';
 import { listen } from '@tauri-apps/api/event';
-import type { Settings, Snapshot, TodayStats } from './types';
+import type { Exercise, Settings, Snapshot, Step, TodayStats } from './types';
 
 export const SNAPSHOT_EVENT = 'blinkwell://snapshot';
+export const TODAY_EVENT = 'blinkwell://today';
 
 export const getSnapshot = () => invoke<Snapshot>('get_snapshot');
 export const getSettings = () => invoke<Settings>('get_settings');
@@ -18,4 +19,15 @@ export const getToday = () => invoke<TodayStats>('get_today');
 
 export function onSnapshot(cb: (s: Snapshot) => void): Promise<() => void> {
   return listen<Snapshot>(SNAPSHOT_EVENT, (e) => cb(e.payload));
+}
+
+export const getLongBreakRoutine = () => invoke<Step[]>('get_long_break_routine');
+export const getFullSession = () => invoke<Step[]>('get_full_session');
+export const startTraining = () => invoke<void>('start_training');
+export const finishTraining = (kind: 'mini' | 'full') => invoke<number>('finish_training', { kind });
+export const markExerciseSeen = (exercise: Exercise) => invoke<void>('mark_exercise_seen', { exercise });
+
+/** Fires when today's numbers change (break ended, idle credit, training, check-in). */
+export function onTodayChanged(cb: () => void): Promise<() => void> {
+  return listen(TODAY_EVENT, () => cb());
 }

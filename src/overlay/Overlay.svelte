@@ -1,10 +1,22 @@
 <script lang="ts">
   import { onMount } from 'svelte';
-  import { emergencyExit, getSettings, getSnapshot, onSnapshot, postpone, skip } from '$lib/api';
+  import {
+    emergencyExit,
+    finishTraining,
+    getLongBreakRoutine,
+    getSettings,
+    getSnapshot,
+    onSnapshot,
+    postpone,
+    skip,
+  } from '$lib/api';
+  import ExercisePlayer from '$lib/exercises/ExercisePlayer.svelte';
+  import { DISCLAIMER } from '$lib/exercises/copy';
+  import { stepAt } from '$lib/exercises/paths';
   import { playChime } from '$lib/chime';
   import { formatClock } from '$lib/format';
   import { createHold } from '$lib/holdKey';
-  import type { Snapshot } from '$lib/types';
+  import type { Exercise, Snapshot, Step } from '$lib/types';
 
   const COPY = {
     short: { title: 'Look at something far away', sub: 'About 6 metres (20 feet) away — relax your focus' },
@@ -16,7 +28,11 @@
 
   let snap = $state<Snapshot | null>(null);
   let holding = $state(false);
-  let sounds = false;
+  let sounds = $state(false);
+  let reduceMotion = $state(false);
+  let seen = $state<Exercise[]>([]);
+  let routine = $state<Step[]>([]);
+  let routineDone = false;
   let endChimed = false;
 
   const hold = createHold(3000, () => {
@@ -28,6 +44,16 @@
   const left = $derived(snap?.breakSecsLeft ?? 0);
   const total = $derived(snap?.breakTotal ?? 1);
   const progress = $derived(Math.min(1, Math.max(0, 1 - left / total)));
+  const elapsed = $derived(total - left);
+  const current = $derived(snap?.breakKind === 'long' && routine.length ? stepAt(routine, elapsed) : null);
+
+  $effect(() => {
+    // Routine finished inside the long break: count it as training (once, primary only).
+    if (primary && routine.length && !current && elapsed > 0 && !routineDone) {
+      routineDone = true;
+      finishTraining('mini');
+    }
+  });
 
   function onSnap(s: Snapshot) {
     snap = s;
@@ -54,7 +80,11 @@
     let unlisten: (() => void) | undefined;
     (async () => {
       onSnap(await getSnapshot());
-      sounds = (await getSettings()).sounds;
+      const settings = await getSettings();
+      sounds = settings.sounds;
+      reduceMotion = settings.reduceMotion;
+      seen = settings.seenExercises;
+      if (snap?.breakKind === 'long') routine = await getLongBreakRoutine();
       if (sounds && primary) playChime('start');
       unlisten = await onSnapshot(onSnap);
     })();
@@ -69,10 +99,17 @@
 </script>
 
 <main>
-  <div class="dot"></div>
-  <h1>{copy.title}</h1>
-  <p class="sub">{copy.sub}</p>
-  <div class="clock">{formatClock(left)}</div>
+  {#if current}
+    <div class="routine">
+      <ExercisePlayer step={routine[current.index]} stepElapsed={current.stepElapsed} {seen} sounds={sounds && primary} {reduceMotion} />
+    </div>
+    <p class="step-count">Exercise {current.index + 1} of {routine.length} · {DISCLAIMER}</p>
+  {:else}
+    <div class="dot"></div>
+    <h1>{copy.title}</h1>
+    <p class="sub">{copy.sub}</p>
+  {/if}
+  <div class="clock" class:compact={!!current}>{formatClock(left)}</div>
   <div class="bar"><i style="width: {progress * 100}%"></i></div>
 
   {#if snap?.phase === 'breaking' && snap.canDodge}
@@ -131,6 +168,19 @@
     margin: 0;
     font-size: 16px;
     opacity: 0.75;
+  }
+  .routine {
+    width: min(1100px, 90vw);
+    height: 58vh;
+  }
+  .step-count {
+    margin: 0;
+    font-size: 12px;
+    color: var(--dim);
+  }
+  .clock.compact {
+    font-size: 28px;
+    margin-top: 4px;
   }
   .clock {
     font-size: 72px;

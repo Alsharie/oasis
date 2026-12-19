@@ -69,6 +69,7 @@ fn greyscale(px: &[u8]) -> [u8; 4] {
 pub fn build(app: &AppHandle) -> tauri::Result<()> {
     let status = MenuItem::with_id(app, "status", "Starting…", false, None::<&str>)?;
     let break_now = MenuItem::with_id(app, "break_now", "Take break now", true, None::<&str>)?;
+    let train = MenuItem::with_id(app, "train", "Train now", true, None::<&str>)?;
     let p30 = MenuItem::with_id(app, "pause_30", "30 minutes", true, None::<&str>)?;
     let p60 = MenuItem::with_id(app, "pause_60", "1 hour", true, None::<&str>)?;
     let ptm = MenuItem::with_id(app, "pause_tomorrow", "Until tomorrow", true, None::<&str>)?;
@@ -82,6 +83,7 @@ pub fn build(app: &AppHandle) -> tauri::Result<()> {
             &status,
             &PredefinedMenuItem::separator(app)?,
             &break_now,
+            &train,
             &pause,
             &resume,
             &PredefinedMenuItem::separator(app)?,
@@ -103,6 +105,10 @@ pub fn build(app: &AppHandle) -> tauri::Result<()> {
             let app = app.clone();
             let r = match ev.id.as_ref() {
                 "break_now" => commands::take_break_now(app.clone()),
+                "train" => {
+                    commands::start_training(app.clone());
+                    Ok(())
+                }
                 "pause_30" => commands::pause(app.clone(), Some(30)),
                 "pause_60" => commands::pause(app.clone(), Some(60)),
                 "pause_tomorrow" => commands::pause(app.clone(), None),

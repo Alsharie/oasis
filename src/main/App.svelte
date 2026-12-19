@@ -1,12 +1,13 @@
 <script lang="ts">
   import { onMount } from 'svelte';
-  import { getSettings, getSnapshot, getToday, onSnapshot, saveSettings } from '$lib/api';
+  import { getSettings, getSnapshot, getToday, onSnapshot, onTodayChanged, saveSettings } from '$lib/api';
   import { debounce } from '$lib/debounce';
   import type { Settings, Snapshot, TodayStats } from '$lib/types';
   import Sidebar, { type Page } from './Sidebar.svelte';
   import Breaks from './pages/Breaks.svelte';
   import General from './pages/General.svelte';
   import Overview from './pages/Overview.svelte';
+  import Training from './pages/Training.svelte';
 
   let page = $state<Page>('overview');
   let snap = $state<Snapshot | null>(null);
@@ -28,17 +29,19 @@
   }
 
   onMount(() => {
-    let unlisten: (() => void) | undefined;
+    const unlisten: (() => void)[] = [];
     (async () => {
       [snap, settings] = await Promise.all([getSnapshot(), getSettings()]);
       await refreshToday();
-      unlisten = await onSnapshot((s) => {
-        // A break just ended (or was dodged): today's numbers changed.
-        if (snap?.phase === 'breaking' && s.phase !== 'breaking') refreshToday();
-        snap = s;
-      });
+      unlisten.push(await onSnapshot((s) => (snap = s)));
+      unlisten.push(await onTodayChanged(refreshToday));
     })();
-    return () => unlisten?.();
+    // Also catch midnight rolling over.
+    const midnight = setInterval(refreshToday, 60_000);
+    return () => {
+      unlisten.forEach((u) => u());
+      clearInterval(midnight);
+    };
   });
 </script>
 
@@ -50,6 +53,8 @@
         <Overview {snap} {today} />
       {:else if settings && page === 'breaks'}
         <Breaks {settings} {update} />
+      {:else if settings && page === 'training'}
+        <Training {settings} {update} />
       {:else if settings && page === 'general'}
         <General {settings} {update} />
       {/if}

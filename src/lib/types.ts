@@ -63,4 +63,6 @@ export interface DaySummary {
 export interface TodayStats {
   summary: DaySummary;
   eyeScore: number;
+  trainedToday: boolean;
+  streak: number;
 }

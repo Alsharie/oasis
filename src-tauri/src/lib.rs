@@ -67,6 +67,11 @@ pub fn run() {
             commands::pause,
             commands::resume,
             commands::get_today,
+            commands::get_long_break_routine,
+            commands::get_full_session,
+            commands::start_training,
+            commands::finish_training,
+            commands::mark_exercise_seen,
         ])
         .run(tauri::generate_context!())
         .expect("error while running tauri application");

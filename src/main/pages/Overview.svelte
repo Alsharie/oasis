@@ -1,6 +1,6 @@
 <script lang="ts">
   import Ring from '$lib/components/Ring.svelte';
-  import { pause, resume, takeBreakNow } from '$lib/api';
+  import { pause, resume, startTraining, takeBreakNow } from '$lib/api';
   import { formatClock } from '$lib/format';
   import type { Snapshot, TodayStats } from '$lib/types';
 
@@ -31,10 +31,15 @@
       <span>Eye score</span>
       <b class="violet">{today?.eyeScore ?? 100}</b>
     </div>
+    <div class="stat">
+      <span>Training streak</span>
+      <b>{today?.streak ?? 0} <small>{today?.streak === 1 ? 'day' : 'days'}</small>{#if today?.trainedToday}<em> · done today</em>{/if}</b>
+    </div>
   </div>
 </div>
 <div class="actions">
-  <button class="primary" disabled={snap?.phase === 'breaking'} onclick={() => takeBreakNow()}>Take break now</button>
+  <button class="primary" onclick={() => startTraining()}>Train now</button>
+  <button disabled={snap?.phase === 'breaking'} onclick={() => takeBreakNow()}>Take break now</button>
   {#if snap?.phase === 'paused'}
     <button onclick={() => resume()}>Resume</button>
   {:else}
@@ -71,6 +76,17 @@
     font-size: 26px;
     margin-top: 4px;
     font-variant-numeric: tabular-nums;
+  }
+  .stat small {
+    font-size: 13px;
+    color: var(--muted);
+    font-weight: 400;
+  }
+  .stat em {
+    font-size: 12px;
+    font-style: normal;
+    color: var(--accent);
+    font-weight: 400;
   }
   .teal {
     color: var(--accent);

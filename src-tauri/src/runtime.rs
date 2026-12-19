@@ -10,6 +10,11 @@ use tauri::{AppHandle, Emitter, Manager};
 use tauri_plugin_notification::NotificationExt;
 
 pub const SNAPSHOT_EVENT: &str = "blinkwell://snapshot";
+/// Today's numbers changed (a break ended, idle credit, training, check-in).
+pub const TODAY_EVENT: &str = "blinkwell://today";
+
+/// Local day on which the daily training reminder was last sent.
+static REMINDER_SENT: std::sync::Mutex<Option<chrono::NaiveDate>> = std::sync::Mutex::new(None);
 
 pub fn spawn(app: AppHandle) {
     std::thread::spawn(move || {
@@ -27,6 +32,34 @@ fn tick_once(app: &AppHandle) {
     apply_events(app, events);
     emit_snapshot(app);
     overlay::reconcile_now(app);
+    if now_secs() % 30 == 0 {
+        training_reminder(app);
+    }
+}
+
+fn training_reminder(app: &AppHandle) {
+    let st = app.state::<Arc<AppState>>();
+    let (on, hour) = {
+        let s = st.settings.lock().unwrap();
+        (s.training_reminder, s.training_reminder_hour)
+    };
+    if !on {
+        return;
+    }
+    let now = Local::now();
+    let (from, to) = crate::history::local_day_bounds(now.timestamp());
+    let trained = st.history.lock().unwrap().training_count(from, to).unwrap_or(0) > 0;
+    let mut sent = REMINDER_SENT.lock().unwrap();
+    if reminder_due(now, hour, trained, *sent == Some(now.date_naive())) {
+        *sent = Some(now.date_naive());
+        drop(sent);
+        let _ = app
+            .notification()
+            .builder()
+            .title("Blinkwell")
+            .body("Time for your 5-minute eye training")
+            .show();
+    }
 }
 
 pub fn apply_events(app: &AppHandle, events: Vec<EngineEvent>) {
@@ -38,8 +71,12 @@ pub fn apply_events(app: &AppHandle, events: Vec<EngineEvent>) {
             EngineEvent::BreakEnded { kind, outcome } => {
                 overlay::close_all(app);
                 record(&st, now, kind, outcome);
+                let _ = app.emit(TODAY_EVENT, ());
             }
-            EngineEvent::IdleBreak(kind) => record(&st, now, kind, Outcome::Taken),
+            EngineEvent::IdleBreak(kind) => {
+                record(&st, now, kind, Outcome::Taken);
+                let _ = app.emit(TODAY_EVENT, ());
+            }
             EngineEvent::HeadsUp(_) => {
                 let _ = app.notification().builder().title("Blinkwell").body("Break in 30 seconds").show();
             }
@@ -59,6 +96,12 @@ pub fn emit_snapshot(app: &AppHandle) -> Snapshot {
     let _ = app.emit(SNAPSHOT_EVENT, &snap);
     tray::update(app, &snap);
     snap
+}
+
+/// Daily training reminder: from `hour` on, once a day, unless already trained.
+pub fn reminder_due(now: DateTime<Local>, hour: u32, trained_today: bool, sent_today: bool) -> bool {
+    use chrono::Timelike;
+    now.hour() >= hour && !trained_today && !sent_today
 }
 
 /// The next local 06:00 strictly after `now` ("pause until tomorrow").
@@ -86,5 +129,14 @@ mod tests {
         assert_eq!(next_six_am(at(2026, 12, 19, 23)), at(2026, 12, 20, 6));
         assert_eq!(next_six_am(at(2026, 12, 19, 5)), at(2026, 12, 19, 6));
         assert_eq!(next_six_am(at(2026, 12, 19, 6)), at(2026, 12, 20, 6));
+    }
+
+    #[test]
+    fn daily_reminder_due_after_hour_once() {
+        let at = |h| Local.with_ymd_and_hms(2026, 12, 19, h, 30, 0).unwrap();
+        assert!(!reminder_due(at(16), 17, false, false));
+        assert!(reminder_due(at(17), 17, false, false));
+        assert!(!reminder_due(at(18), 17, true, false), "already trained");
+        assert!(!reminder_due(at(18), 17, false, true), "already sent today");
     }
 }

@@ -5,9 +5,12 @@ use crate::history::{DaySummary, eye_score, local_day_bounds};
 use crate::runtime::{apply_events, emit_snapshot, next_six_am};
 use crate::settings::{self, Settings};
 use crate::state::{AppState, now_secs};
+use crate::runtime::TODAY_EVENT;
+use crate::training::{self, Exercise, Step};
+use chrono::Datelike;
 use serde::Serialize;
 use std::sync::Arc;
-use tauri::{AppHandle, Manager};
+use tauri::{AppHandle, Emitter, Manager, WebviewUrl, WebviewWindowBuilder};
 use tauri_plugin_autostart::ManagerExt;
 
 #[derive(Serialize)]
@@ -15,6 +18,8 @@ use tauri_plugin_autostart::ManagerExt;
 pub struct TodayStats {
     pub summary: DaySummary,
     pub eye_score: u8,
+    pub trained_today: bool,
+    pub streak: u32,
 }
 
 fn st(app: &AppHandle) -> Arc<AppState> {
@@ -111,7 +116,90 @@ pub fn resume(app: AppHandle) {
 
 #[tauri::command]
 pub fn get_today(app: AppHandle) -> TodayStats {
-    let (from, to) = local_day_bounds(now_secs() as i64);
-    let summary = st(&app).history.lock().unwrap().summary(from, to).unwrap_or_default();
-    TodayStats { eye_score: eye_score(&summary), summary }
+    let now = now_secs() as i64;
+    let (from, to) = local_day_bounds(now);
+    let state = st(&app);
+    let h = state.history.lock().unwrap();
+    let summary = h.summary(from, to).unwrap_or_default();
+    let trained_today = h.training_count(from, to).unwrap_or(0) > 0;
+    let streak = h.training_streak(now).unwrap_or(0);
+    TodayStats { eye_score: eye_score(&summary), summary, trained_today, streak }
+}
+
+fn current_level(state: &AppState) -> f32 {
+    let difficulty = state.settings.lock().unwrap().difficulty;
+    let streak = state.history.lock().unwrap().training_streak(now_secs() as i64).unwrap_or(0);
+    training::level(difficulty, streak)
+}
+
+/// The mini routine for the long break now showing (empty if turned off).
+#[tauri::command]
+pub fn get_long_break_routine(app: AppHandle) -> Vec<Step> {
+    let state = st(&app);
+    let (on, long_secs) = {
+        let s = state.settings.lock().unwrap();
+        (s.training_in_long_breaks, s.long_duration_min as u64 * 60)
+    };
+    if !on {
+        return Vec::new();
+    }
+    let break_secs = state.engine.lock().unwrap().snapshot(now_secs()).break_total.unwrap_or(long_secs);
+    let day = chrono::Local::now().date_naive().num_days_from_ce() as u64;
+    training::mini_routine(day, break_secs, current_level(&state))
+}
+
+#[tauri::command]
+pub fn get_full_session(app: AppHandle) -> Vec<Step> {
+    training::full_session(current_level(&st(&app)))
+}
+
+/// Open (or focus) the 5-minute training window.
+#[tauri::command]
+pub fn start_training(app: AppHandle) {
+    if let Some(w) = app.get_webview_window("training") {
+        let _ = w.show();
+        let _ = w.set_focus();
+        return;
+    }
+    // Build off the main thread (see overlay.rs).
+    std::thread::spawn(move || {
+        let built = WebviewWindowBuilder::new(&app, "training", WebviewUrl::App("training".into()))
+            .title("Blinkwell — Eye training")
+            .inner_size(760.0, 560.0)
+            .min_inner_size(640.0, 480.0)
+            .center()
+            .build();
+        if let Err(e) = built {
+            eprintln!("training window: {e}");
+        }
+    });
+}
+
+/// Record a finished routine ("mini" or "full"); returns the new streak.
+#[tauri::command]
+pub fn finish_training(app: AppHandle, kind: String) -> Result<u32, String> {
+    let kind = match kind.as_str() {
+        "mini" | "full" => kind,
+        _ => return Err("kind must be mini or full".into()),
+    };
+    let now = now_secs() as i64;
+    let state = st(&app);
+    let h = state.history.lock().unwrap();
+    h.record_training(now, &kind).map_err(|e| e.to_string())?;
+    let streak = h.training_streak(now).map_err(|e| e.to_string())?;
+    drop(h);
+    let _ = app.emit(TODAY_EVENT, ());
+    Ok(streak)
+}
+
+#[tauri::command]
+pub fn mark_exercise_seen(app: AppHandle, exercise: Exercise) {
+    let state = st(&app);
+    let mut s = state.settings.lock().unwrap();
+    if !s.seen_exercises.contains(&exercise) {
+        s.seen_exercises.push(exercise);
+        if let Err(e) = settings::save(&state.settings_path, &s) {
+            eprintln!("settings: {e}");
+        }
+    }
 }
