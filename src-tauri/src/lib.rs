@@ -1,3 +1,4 @@
+mod probe;
 mod history;
 mod engine;
 mod settings;
