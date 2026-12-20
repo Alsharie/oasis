@@ -36,14 +36,19 @@ pub fn spawn(app: AppHandle) {
 fn tick_once(app: &AppHandle, gap: u64) {
     let st = app.state::<Arc<AppState>>();
     let (idle, suppressed) = (st.probe.idle_secs(), st.probe.suppressed());
-    let events = st.engine.lock().unwrap().tick(now_secs(), idle, suppressed);
+    let gate = crate::wellness::tick(app, &st, gap, idle, suppressed);
+    let events = if gate.working {
+        st.engine.lock().unwrap().tick(now_secs(), idle, suppressed)
+    } else {
+        st.engine.lock().unwrap().off_hours(now_secs())
+    };
     apply_events(app, events);
     let snap = emit_snapshot(app);
     overlay::reconcile_now(app);
 
     let (blink_on, every) = {
         let s = st.settings.lock().unwrap();
-        (s.blink_reminders, s.blink_every_min as u64 * 60)
+        (s.blink_reminders && !gate.quiet, gate.blink_every as u64 * 60)
     };
     let allowed = crate::blink::blink_allowed(blink_on, snap.phase, suppressed, idle, snap.secs_to_next);
     let due = {
@@ -54,7 +59,7 @@ fn tick_once(app: &AppHandle, gap: u64) {
     if due {
         crate::blink::show_cue(app);
     }
-    if now_secs() % 30 == 0 {
+    if !gate.quiet && snap.phase == crate::engine::Phase::Running && now_secs() % 30 == 0 {
         training_reminder(app);
     }
 }
@@ -109,7 +114,7 @@ fn training_reminder(app: &AppHandle) {
             .notification()
             .builder()
             .title("Blinkwell")
-            .body("Time for your 5-minute eye training")
+            .body("Time for your eye training")
             .show();
     }
 }

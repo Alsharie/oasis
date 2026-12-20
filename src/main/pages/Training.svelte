@@ -19,7 +19,7 @@
 <div class="cards">
   <Card label="Routines">
     <div class="row">
-      <div>Mini routine in long breaks<div class="sub">1–2 minutes of exercises, then rest</div></div>
+      <div>Mini routine in long breaks<div class="sub">Guided exercises first, then time to rest</div></div>
       <Toggle label="Mini routine in long breaks" checked={settings.trainingInLongBreaks} onchange={(v) => update({ trainingInLongBreaks: v })} />
     </div>
     <div class="row">
@@ -38,7 +38,7 @@
     {#each Object.values(EXERCISES) as e (e.title)}
       <div class="ex"><b>{e.title}</b><span>{e.explain}</span></div>
     {/each}
-    <button class="primary" onclick={() => startTraining()}>Start a 5-minute session</button>
+    <button class="primary" onclick={() => startTraining()}>Review exercises and start</button>
   </Card>
   <p class="disclaimer">{DISCLAIMER}</p>
 </div>

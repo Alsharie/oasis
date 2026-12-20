@@ -1,9 +1,11 @@
 <script lang="ts">
   import { onMount } from 'svelte';
-  import { type Checkin, getCheckinToday, getSettings, getSnapshot, getToday, onSnapshot, onTodayChanged, saveSettings } from '$lib/api';
+  import { type Checkin, focusAction, logWater, onWellness, getCheckinToday, getSettings, getSnapshot, getToday, onSnapshot, onTodayChanged, saveSettings } from '$lib/api';
   import { debounce } from '$lib/debounce';
-  import type { Settings, Snapshot, TodayStats } from '$lib/types';
+  import type { Preferences, Wellness, Settings, Snapshot, TodayStats } from '$lib/types';
   import Sidebar, { type Page } from './Sidebar.svelte';
+  import Focus from './pages/Focus.svelte';
+  import Reports from './pages/Reports.svelte';
   import Breaks from './pages/Breaks.svelte';
   import General from './pages/General.svelte';
   import Overview from './pages/Overview.svelte';
@@ -19,6 +21,50 @@
   let snap = $state<Snapshot | null>(null);
   let settings = $state<Settings | null>(null);
   let today = $state<TodayStats | null>(null);
+
+  let live = $state<Wellness>({focusLeft:0, focusTotal:0, recovery:false, paused:false, waiting:false,
+    outside:false, meeting:false, adapted:false, dry:false, glasses:0, sessions:0});
+  let feedback = $state('');
+  let feedbackTimer: ReturnType<typeof setTimeout>;
+  function notify(text:string) {
+    feedback = text;
+    clearTimeout(feedbackTimer);
+    feedbackTimer = setTimeout(() => feedback = '', 2600);
+  }
+  function change(patch:Partial<Preferences>) {
+    if (settings) update({wellness:{...settings.wellness,...patch}});
+  }
+  async function water(delta:1|-1) {
+    try {
+      live = await logWater(delta);
+      notify('Water today · ' + live.glasses + ' glasses');
+    } catch { notify('Couldn’t update water log.'); }
+  }
+  async function run(action:Parameters<typeof focusAction>[0]) {
+    try {
+      if (action === 'start' && settings) {
+        const version = ++revision;
+        const data = $state.snapshot(settings);
+        const flush = writes.then(() => saveSettings(data));
+        writes = flush.then(() => {}, () => {});
+        const saved = await flush;
+        if (revision === version) { settings = saved; failed = false; }
+      }
+      live = await focusAction(action);
+    } catch { notify('Couldn’t update focus timer. Try again.'); }
+  }
+  function select(p:Page) {
+    page = p;
+    content.scrollTop = 0;
+  }
+  function shortcut(e:KeyboardEvent) {
+    if (!settings || !e.altKey || e.ctrlKey || e.repeat || document.querySelector('dialog[open]')) return;
+    const keys:Record<string, Page> = { Digit1:'overview', Digit2:'focus', Digit3:'reports' };
+    if (keys[e.code]) select(keys[e.code]);
+    else if (e.code === 'KeyW') water(1);
+    else return;
+    e.preventDefault();
+  }
 
   let content: HTMLDivElement;
   let failed = $state(false);
@@ -72,18 +118,21 @@
       await refreshToday();
       unlisten.push(await onSnapshot((s) => (snap = s)));
       unlisten.push(await onTodayChanged(refreshToday));
+      unlisten.push(await onWellness(data => live = data));
     })().catch(() => { startupError = true; });
     // Also catch midnight rolling over.
     const midnight = setInterval(refreshToday, 60_000);
     return () => {
       unlisten.forEach((u) => u());
       clearInterval(midnight);
+      clearTimeout(feedbackTimer);
     };
   });
 </script>
 
-<div class="shell">
-  <Sidebar {page} {snap} onselect={(p) => { page = p; content.scrollTop = 0; }} />
+<svelte:window onkeydown={shortcut}/>
+<div class="shell" data-theme={settings?.wellness.theme}>
+  <Sidebar {page} {snap} outside={live.outside} onselect={select} />
   <main>
     <div class="content" bind:this={content}>
       {#if loadError}<p role="alert">Couldn’t load today’s history. <button class="action" onclick={refreshToday}>Retry</button></p>{/if}
@@ -93,9 +142,13 @@
         <p>Open Blinkwell from the Windows app or retry the connection.</p>
         <button class="action primary" onclick={() => location.reload()}>Retry</button>
       {:else if page === 'overview'}
-        <Overview {snap} {today} {checkin} {date} />
+        <Overview {live} {water} openFocus={() => select('focus')} {settings} {snap} {today} {checkin} {date} />
+      {:else if settings && page === 'focus'}
+        <Focus prefs={settings.wellness} {change} {live} {water} {run}/>
+      {:else if settings && page === 'reports'}
+        <Reports {date} tracking={settings.wellness.tracking} change={tracking => change({tracking})}/>
       {:else if settings && page === 'breaks'}
-        <Breaks {settings} {update} />
+        <Breaks {settings} {update} {change} {live}/>
       {:else if settings && page === 'training'}
         <Training {settings} {update} />
       {:else if settings && page === 'dryeye'}
@@ -103,20 +156,22 @@
       {:else if settings && page === 'screen'}
         <Screen {settings} {update} />
       {:else if settings && page === 'workspace'}
-        <Workspace {settings} {update} overview={() => (page = "overview")} />
+        <Workspace {settings} {update} overview={() => select('overview')} customize={() => select('appearance')} />
       {:else if page === 'health'}
         <EyeHealth today={checkin} {date} />
       {:else if settings && page === 'appearance'}
-        <Appearance {settings} {update} />
+        <Appearance {settings} {update} {change} />
       {:else if settings && page === 'general'}
         <General {settings} {update} onreset={(s) => { revision++; failed = false; settings = s; applyReduceMotion(s.reduceMotion); refreshToday(); }} />
       {/if}
     </div>
+    {#if feedback}<div class="toast" role="status">{feedback}</div>{/if}
     <footer>Blinkwell gives general guidance and is not a medical device.</footer>
   </main>
 </div>
 
 <style>
+  .toast { position:fixed; bottom:42px; left:50%; transform:translateX(-50%); background:var(--accent); color:var(--accent-ink); border-radius:10px; padding:10px 18px; font-weight:600; pointer-events:none; }
   .shell {
     display: flex;
     height: 100vh;

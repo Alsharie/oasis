@@ -5,6 +5,17 @@ use serde::{Deserialize, Serialize};
 use std::fs;
 use std::path::Path;
 
+#[derive(Serialize, Deserialize, Clone, Debug, Default, PartialEq)]
+#[serde(rename_all = "lowercase")]
+pub enum BreakGuide {
+    #[default]
+    Rest,
+    Breathe,
+    Blink,
+    Relax,
+    Stretch,
+}
+
 #[derive(Serialize, Deserialize, Clone, Debug, PartialEq)]
 #[serde(rename_all = "camelCase", default)]
 pub struct Settings {
@@ -33,6 +44,9 @@ pub struct Settings {
     pub evening_brightness: u32,
     pub posture_nudges: bool,
     pub reduce_motion: bool,
+    pub break_guide: BreakGuide,
+    pub dim_breaks: bool,
+    pub wellness: crate::wellness::Preferences,
     pub workspace_done: bool,
     pub workspace_pending: Vec<u8>,
     pub workspace_step: u8,
@@ -68,6 +82,9 @@ impl Default for Settings {
             evening_brightness: 90,
             posture_nudges: true,
             reduce_motion: false,
+            break_guide: BreakGuide::Rest,
+            dim_breaks: false,
+            wellness: Default::default(),
             workspace_done: false,
             workspace_pending: Vec::new(),
             workspace_step: 0,
@@ -93,6 +110,7 @@ impl Settings {
         self.evening_kelvin = self.evening_kelvin.clamp(3400, 6500);
         self.evening_brightness = self.evening_brightness.clamp(70, 100);
         self.seen_exercises.dedup();
+        self.wellness.sanitize();
         self.workspace_step = self.workspace_step.min(5);
         self.workspace_pending.retain(|&step| step < 6);
         self.workspace_pending.sort_unstable();

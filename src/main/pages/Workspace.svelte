@@ -4,7 +4,7 @@
   import Toggle from '$lib/components/Toggle.svelte';
   import type { Settings } from '$lib/types';
 
-  let { settings, update, overview }: { overview: () => void; settings: Settings; update: (p: Partial<Settings>) => void } = $props();
+  let { settings, update, overview, customize }: { customize: () => void; overview: () => void; settings: Settings; update: (p: Partial<Settings>) => void } = $props();
 
   const STEPS = [
     { title: 'Screen at arm’s length', why: 'About 50–70 cm away. Closer than that keeps your focusing muscle working hard all day.' },
@@ -70,6 +70,24 @@
     <button class="action" onclick={() => update({ workspaceDone: false, workspaceStep: 0 })}>Run checkup again</button>
   </section>
 {/if}
+{#if settings.workspaceDone || i === 0}
+  <div class="onboarding">
+    <Card label={settings.workspaceDone ? 'Choose your routine' : 'Getting started'}>
+      <div class="row">
+        <div>Preview a break<div class="sub">Try the guides and sounds in Appearance. You can close the preview at any time.</div></div>
+        <button class="action" onclick={customize}>Try it</button>
+      </div>
+      <div class="row">
+        <div>Water reminders<div class="sub">Set a personal goal in Focus &amp; water.</div></div>
+        <Toggle label="Water reminders" checked={settings.wellness.hydration} onchange={hydration => update({wellness:{...settings.wellness,hydration}})}/>
+      </div>
+      <div class="row">
+        <div>Estimate active screen time<div class="sub">Reports keep daily totals on this computer. No app names or typed content are saved.</div></div>
+        <Toggle label="Estimate active screen time" checked={settings.wellness.tracking} onchange={tracking => update({wellness:{...settings.wellness,tracking}})}/>
+      </div>
+    </Card>
+  </div>
+{/if}
 <Card label="Posture">
   <div class="row">
     <div>Posture tips in breaks<div class="sub">Every third short break adds a one-line reminder</div></div>
@@ -78,6 +96,7 @@
 </Card>
 
 <style>
+  .onboarding { margin-bottom:16px; }
   header, .actions, .caption, .link, .detail { display: flex; align-items: center; gap: 10px; }
   header, .detail { justify-content: space-between; margin-bottom: 18px; }
   h2, p { margin: 0; }

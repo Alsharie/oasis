@@ -2,17 +2,18 @@
   import { onMount } from 'svelte';
   import { markExerciseSeen } from '../api';
   import { playChime } from '../chime';
-  import type { Exercise, Step } from '../types';
+  import type { Exercise, Preferences, Step } from '../types';
   import { EXERCISES } from './copy';
   import { jumpTargets, pursuitPoint, type Pattern } from './paths';
 
   let {
+    prefs,
     step,
     stepElapsed,
     seen,
     sounds = false,
     reduceMotion = false,
-  }: { step: Step; stepElapsed: number; seen: Exercise[]; sounds?: boolean; reduceMotion?: boolean } = $props();
+  }: { prefs?:Preferences; step: Step; stepElapsed: number; seen: Exercise[]; sounds?: boolean; reduceMotion?: boolean } = $props();
 
   // Smooth local clock for this step, anchored to the coarse elapsed time we were given.
   let local = $state(0);
@@ -21,13 +22,14 @@
   $effect(() => {
     if (anchoredFor !== step) {
       anchoredFor = step;
+      local = stepElapsed;
       t0 = performance.now() - stepElapsed * 1000;
     }
   });
   onMount(() => {
     let raf = 0;
     const loop = (now: number) => {
-      local = (now - t0) / 1000;
+      local = Math.max(0, (now - t0) / 1000);
       raf = requestAnimationFrame(loop);
     };
     raf = requestAnimationFrame(loop);
@@ -59,19 +61,22 @@
   let lastPhase = -1;
   $effect(() => {
     if (step.exercise === 'near-far' && nearPhase !== lastPhase) {
-      if (lastPhase !== -1 && sounds) playChime(nearPhase === 0 ? 'start' : 'end');
+      if (lastPhase !== -1 && sounds) playChime(nearPhase === 0 ? 'start' : 'end',prefs?.tone,prefs?.intensity);
       lastPhase = nearPhase;
     }
   });
 
   const fingerCycle = $derived((local % 10) / 10);
-  const blinkSecs = $derived(4 / step.speed);
+  // Drive both lids from the session clock so resuming keeps the same phase.
+  const blinkPhase = $derived((local * step.speed / 4) % 1);
+  const opening = $derived(Math.min(1, Math.max(.03, (Math.abs(blinkPhase - .5) - .08) * 4)));
 </script>
 
 <div class="player" class:reduce={reduceMotion} class:dark={step.exercise === 'palming'}>
   <header>
     <h2>{copy.title}</h2>
-    <p>{firstTime ? copy.explain : copy.instruction}</p>
+    <p>{copy.instruction}</p>
+    {#if firstTime}<small>{copy.explain}</small>{/if}
   </header>
 
   <div class="stage">
@@ -88,10 +93,10 @@
       </svg>
       <div class="big small">{fingerCycle < 0.7 ? 'Slowly closer…' : 'Back to arm’s length'}</div>
     {:else if step.exercise === 'slow-blinks'}
-      <svg class="eye" viewBox="0 0 200 100" style="--blink: {blinkSecs}s">
-        <path d="M10 50 C 60 5, 140 5, 190 50 C 140 95, 60 95, 10 50 Z" class="white" />
+      <svg class="eye" viewBox="0 0 200 100" style="--opening: {opening}">
+        <g class="lids"><path d="M10 50 C 60 5, 140 5, 190 50 C 140 95, 60 95, 10 50 Z" class="white" />
         <circle cx="100" cy="50" r="22" class="iris" />
-        <rect x="0" y="0" width="200" height="100" class="lid" />
+        <circle cx="100" cy="50" r="9" fill="#0b1220"/></g>
       </svg>
     {:else if step.exercise === 'palming'}
       <div class="big soft">Palms over your eyes · breathe slowly</div>
@@ -151,6 +156,9 @@
     background: var(--accent-hi);
     box-shadow: 0 0 28px var(--accent), 0 0 70px #2dd4bf55;
   }
+  header small { display:block; color:var(--muted); font-size:12px; margin-bottom:6px; }
+  .dot::after { content:''; position:absolute; inset:-7px; border-radius:50%; border:1px solid #98ffda75; }
+  @media(max-height:650px) { header small { display:none; } header p { min-height:0; } h2 { font-size:22px; } }
   .dot.jump {
     transition: left 90ms ease-out, top 90ms ease-out;
   }
@@ -166,8 +174,8 @@
     font-size: 20px;
   }
   .cycle {
-    width: 140px;
-    height: 140px;
+    width: min(140px, 25vh);
+    height: min(140px, 25vh);
     transform: rotate(-90deg);
   }
   .cycle circle {
@@ -192,16 +200,9 @@
   .eye .iris {
     fill: var(--accent);
   }
-  .eye .lid {
-    fill: #020617;
-    transform-origin: top;
-    animation: blink var(--blink) ease-in-out infinite;
-    clip-path: path('M10 50 C 60 5, 140 5, 190 50 C 140 95, 60 95, 10 50 Z');
-  }
-  @keyframes blink {
-    0%, 20% { transform: scaleY(0); }
-    45%, 60% { transform: scaleY(1); }
-    85%, 100% { transform: scaleY(0); }
+  .lids {
+    transform-origin: 100px 50px;
+    transform: scaleY(var(--opening));
   }
   footer {
     padding: 8px;

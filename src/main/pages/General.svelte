@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { clearCustomChime } from '$lib/chime';
   import { onMount } from 'svelte';
   import { getVersion } from '@tauri-apps/api/app';
   import Card from '$lib/components/Card.svelte';
@@ -31,6 +32,7 @@
     if (!ok) return;
     try {
       onreset(await resetAllData());
+      clearCustomChime();
       note = 'All data deleted and settings reset.';
     } catch (error) {
       note = String(error);
@@ -48,7 +50,7 @@
 <div class="gap"></div>
 <Card label="Your data">
   <div class="row">
-    <div>Export history<div class="sub">Breaks, training and check-ins as a spreadsheet file</div></div>
+    <div>Export history<div class="sub">Breaks, training, check-ins and daily activity as CSV</div></div>
     <button onclick={exportHistory}>Export history (CSV)</button>
   </div>
   <div class="row">
@@ -56,6 +58,12 @@
     <button class="danger" onclick={reset}>Delete all data…</button>
   </div>
   {#if note}<p class="note" role="status">{note}</p>{/if}
+</Card>
+<div class="gap"></div>
+<Card label="Keyboard shortcuts">
+  <div class="row">Overview · Focus &amp; water · Reports <kbd>Alt + 1 / 2 / 3</kbd></div>
+  <div class="row">Log a glass in the main window <kbd>Alt + W</kbd></div>
+  <div class="row">Exit a break <kbd>Hold Esc for 3 seconds</kbd></div>
 </Card>
 <p class="version">Version {version} · Everything stays on this computer.</p>
 

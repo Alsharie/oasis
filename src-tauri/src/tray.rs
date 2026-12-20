@@ -32,8 +32,15 @@ pub struct TrayDelta {
     pub paused: Option<bool>,
 }
 
+#[cfg(test)]
 pub fn diff(cache: &mut TrayCache, snap: &Snapshot) -> TrayDelta {
-    let text = status_text(snap);
+    diff_with_schedule(cache, snap, false)
+}
+
+fn diff_with_schedule(cache: &mut TrayCache, snap: &Snapshot, outside: bool) -> TrayDelta {
+    let text = if outside && snap.phase == Phase::Running {
+        "Outside work hours".into()
+    } else { status_text(snap) };
     let paused = snap.phase == Phase::Paused;
     TrayDelta {
         text: (cache.text != text).then(|| {
@@ -69,6 +76,7 @@ fn greyscale(px: &[u8]) -> [u8; 4] {
 pub fn build(app: &AppHandle) -> tauri::Result<()> {
     let status = MenuItem::with_id(app, "status", "Starting…", false, None::<&str>)?;
     let break_now = MenuItem::with_id(app, "break_now", "Take break now", true, None::<&str>)?;
+    let long_break = MenuItem::with_id(app, "long_break", "Take long break now", true, None::<&str>)?;
     let train = MenuItem::with_id(app, "train", "Train now", true, None::<&str>)?;
     let p30 = MenuItem::with_id(app, "pause_30", "30 minutes", true, None::<&str>)?;
     let p60 = MenuItem::with_id(app, "pause_60", "1 hour", true, None::<&str>)?;
@@ -83,6 +91,7 @@ pub fn build(app: &AppHandle) -> tauri::Result<()> {
             &status,
             &PredefinedMenuItem::separator(app)?,
             &break_now,
+            &long_break,
             &train,
             &pause,
             &resume,
@@ -105,6 +114,7 @@ pub fn build(app: &AppHandle) -> tauri::Result<()> {
             let app = app.clone();
             let r = match ev.id.as_ref() {
                 "break_now" => commands::take_break_now(app.clone()),
+                "long_break" => commands::take_long_break(app.clone()),
                 "train" => {
                     commands::start_training(app.clone());
                     Ok(())
@@ -157,7 +167,8 @@ pub fn build(app: &AppHandle) -> tauri::Result<()> {
 /// without waiting.
 pub fn update(app: &AppHandle, snap: &Snapshot) {
     let Some(h) = app.try_state::<TrayHandles>() else { return };
-    let delta = diff(&mut h.cache.lock().unwrap(), snap);
+    let outside = app.state::<std::sync::Arc<crate::state::AppState>>().wellness.lock().unwrap().outside();
+    let delta = diff_with_schedule(&mut h.cache.lock().unwrap(), snap, outside);
     if delta.text.is_none() && delta.paused.is_none() {
         return;
     }

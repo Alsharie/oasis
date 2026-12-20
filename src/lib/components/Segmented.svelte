@@ -1,4 +1,4 @@
-<script lang="ts" generics="T">
+<script lang="ts" generics="const T">
   let {
     options,
     value,

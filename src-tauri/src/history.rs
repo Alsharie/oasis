@@ -56,6 +56,12 @@ impl History {
                 outcome TEXT NOT NULL
              );
              CREATE INDEX IF NOT EXISTS breaks_at ON breaks(at);
+             CREATE TABLE IF NOT EXISTS activity (
+                day INTEGER PRIMARY KEY,
+                active INTEGER NOT NULL DEFAULT 0,
+                glasses INTEGER NOT NULL DEFAULT 0,
+                sessions INTEGER NOT NULL DEFAULT 0
+             );
              CREATE TABLE IF NOT EXISTS training (
                 id INTEGER PRIMARY KEY,
                 at INTEGER NOT NULL,
@@ -69,6 +75,21 @@ impl History {
              );",
         )?;
         Ok(History { conn })
+    }
+
+    pub fn add_activity(&self, day: i64, seconds: u64, glasses: i32, sessions: u32) -> anyhow::Result<()> {
+        self.conn.execute(
+            "INSERT INTO activity(day,active,glasses,sessions) VALUES (?1,?2,MAX(0,?3),?4)
+             ON CONFLICT(day) DO UPDATE SET active=active+?2,glasses=MAX(0,glasses+?3),sessions=sessions+?4",
+            params![day, seconds, glasses, sessions],
+        )?;
+        Ok(())
+    }
+
+    pub fn activity(&self, day: i64) -> anyhow::Result<(u64, u32, u32)> {
+        use rusqlite::OptionalExtension;
+        Ok(self.conn.query_row("SELECT active,glasses,sessions FROM activity WHERE day=?1",
+            [day], |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?))).optional()?.unwrap_or_default())
     }
 
     pub fn record(&self, at: i64, kind: BreakKind, outcome: Outcome) -> anyhow::Result<()> {
@@ -177,12 +198,20 @@ impl History {
             let list: Vec<String> = serde_json::from_str(&symptoms).unwrap_or_default();
             row(["checkin", &iso(at), &score.to_string(), &list.join(",")]);
         }
+        let mut stmt = self.conn.prepare("SELECT day,active,glasses,sessions FROM activity ORDER BY day")?;
+        let mut rows = stmt.query([])?;
+        while let Some(r) = rows.next()? {
+            let day = iso(r.get(0)?);
+            for (column, key) in [(1, "active_seconds"), (2, "glasses"), (3, "focus_sessions")] {
+                row(["activity", &day, key, &r.get::<_, i64>(column)?.to_string()]);
+            }
+        }
         Ok(out)
     }
 
     /// Delete every break, training session and check-in.
     pub fn clear_all(&self) -> anyhow::Result<()> {
-        self.conn.execute_batch("DELETE FROM breaks; DELETE FROM training; DELETE FROM checkins;")?;
+        self.conn.execute_batch("DELETE FROM breaks; DELETE FROM training; DELETE FROM checkins; DELETE FROM activity;")?;
         Ok(())
     }
 

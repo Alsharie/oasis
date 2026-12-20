@@ -50,6 +50,9 @@ export interface Settings {
   eveningBrightness: number;
   postureNudges: boolean;
   reduceMotion: boolean;
+  breakGuide: 'rest' | 'breathe' | 'blink' | 'relax' | 'stretch';
+  dimBreaks: boolean;
+  wellness: Preferences;
   workspaceDone: boolean;
   workspacePending: number[];
   workspaceStep: number;
@@ -68,4 +71,48 @@ export interface TodayStats {
   eyeScore: number;
   trainedToday: boolean;
   streak: number;
+}
+
+
+export interface Preferences {
+  workHours: boolean;
+  workDays: number;
+  startHour: number;
+  endHour: number;
+  adaptive: boolean;
+  hydration: boolean;
+  goal: number;
+  waterEvery: number;
+  focusMinutes: number;
+  restMinutes: number;
+  scene: 'lake' | 'aurora' | 'rain';
+  ambient: 'off' | 'waves' | 'rain';
+  tone: 'bell' | 'soft' | 'wood' | 'custom';
+  theme: 'mint' | 'iris' | 'contrast';
+  intensity: number;
+  compact: boolean;
+  tracking: boolean;
+}
+
+export interface Wellness {
+  focusLeft: number;
+  focusTotal: number;
+  recovery: boolean;
+  paused: boolean;
+  waiting: boolean;
+  outside: boolean;
+  meeting: boolean;
+  adapted: boolean;
+  dry: boolean;
+  glasses: number;
+  sessions: number;
+}
+
+export interface ReportDay {
+  day: number;
+  summary: DaySummary;
+  active: number;
+  glasses: number;
+  sessions: number;
+  training: number;
 }

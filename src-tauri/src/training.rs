@@ -66,7 +66,7 @@ pub fn mini_routine(day_seed: u64, break_secs: u64, level: f32) -> Vec<Step> {
         .collect()
 }
 
-/// The 5-minute session: all six exercises in order.
+/// All six exercises in order. Five minutes at the base level.
 pub fn full_session(level: f32) -> Vec<Step> {
     let each = (50.0 * level).round() as u64;
     Exercise::ALL.iter().map(|&exercise| Step { exercise, secs: each, speed: level }).collect()

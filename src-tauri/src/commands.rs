@@ -74,14 +74,25 @@ fn apply_settings(app: &AppHandle, settings: Settings) -> Result<Settings, Strin
 /// Write all history as CSV to `path` (chosen in the save dialog).
 #[tauri::command]
 pub fn export_csv(app: AppHandle, path: String) -> Result<(), String> {
-    let csv = st(&app).history.lock().unwrap().csv().map_err(|e| e.to_string())?;
+    let state = st(&app);
+    let csv = {
+        let mut tracker = state.wellness.lock().unwrap();
+        let history = state.history.lock().unwrap();
+        tracker.flush(&history).map_err(|e| e.to_string())?;
+        history.csv().map_err(|e| e.to_string())?
+    };
     std::fs::write(&path, csv).map_err(|e| e.to_string())
 }
 
 /// Delete all history and go back to default settings. The UI confirms first.
 #[tauri::command]
 pub fn reset_all_data(app: AppHandle) -> Result<Settings, String> {
-    st(&app).history.lock().unwrap().clear_all().map_err(|e| e.to_string())?;
+    {
+        let state = st(&app);
+        let mut tracker = state.wellness.lock().unwrap();
+        state.history.lock().unwrap().clear_all().map_err(|e| e.to_string())?;
+        *tracker = Default::default();
+    }
     let _ = app.emit(TODAY_EVENT, ());
     apply_settings(&app, Settings::default())
         .map_err(|e| format!("History deleted, but settings could not be reset. {e}"))
@@ -118,6 +129,11 @@ pub fn emergency_exit(app: AppHandle) -> Result<(), String> {
 #[tauri::command]
 pub fn take_break_now(app: AppHandle) -> Result<(), String> {
     act(&app, |e, now| e.take_break_now(now))
+}
+
+#[tauri::command]
+pub fn take_long_break(app: AppHandle) -> Result<(), String> {
+    act(&app, |e, now| e.start_manual(crate::engine::BreakKind::Long, now))
 }
 
 /// `None` pauses until the next local 06:00.
@@ -176,7 +192,7 @@ pub fn get_full_session(app: AppHandle) -> Vec<Step> {
     training::full_session(current_level(&st(&app)))
 }
 
-/// Open (or focus) the 5-minute training window.
+/// Open (or focus) the training window.
 #[tauri::command]
 pub fn start_training(app: AppHandle) {
     if let Some(w) = app.get_webview_window("training") {
@@ -237,6 +253,7 @@ pub fn submit_checkin(app: AppHandle, score: u8, symptoms: Vec<String>) -> Resul
         .unwrap()
         .record_checkin(now_secs() as i64, score, &symptoms)
         .map_err(|e| e.to_string())?;
+    st(&app).wellness.lock().unwrap().refresh();
     let _ = app.emit(TODAY_EVENT, ());
     let red_flag = crate::checkin::has_red_flag(&symptoms);
     if red_flag {

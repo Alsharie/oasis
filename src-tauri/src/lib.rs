@@ -11,6 +11,7 @@ mod runtime;
 mod settings;
 mod state;
 mod tray;
+mod wellness;
 
 use state::AppState;
 use std::sync::Arc;
@@ -63,6 +64,9 @@ pub fn run() {
             Ok(())
         })
         .invoke_handler(tauri::generate_handler![
+            wellness::focus_action,
+            wellness::log_water,
+            wellness::week_report,
             commands::get_snapshot,
             commands::get_settings,
             commands::save_settings,
@@ -70,6 +74,7 @@ pub fn run() {
             commands::skip,
             commands::emergency_exit,
             commands::take_break_now,
+            commands::take_long_break,
             commands::pause,
             commands::resume,
             commands::get_today,
@@ -88,8 +93,14 @@ pub fn run() {
         ])
         .build(tauri::generate_context!())
         .expect("error while building tauri application")
-        .run(|_app, event| {
+        .run(|app, event| {
             if let tauri::RunEvent::Exit = event {
+                if let Some(state) = app.try_state::<Arc<AppState>>() {
+                    let mut tracker = state.wellness.lock().unwrap();
+                    if let Err(e) = tracker.flush(&state.history.lock().unwrap()) {
+                        eprintln!("activity: {e}");
+                    }
+                }
                 // Never leave the screen warm or dim after quitting.
                 screen::reset();
             }

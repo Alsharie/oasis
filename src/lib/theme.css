@@ -40,3 +40,14 @@ html[data-reduce-motion] *:not(.player, .player *)::after {
 .shell .action { display: inline-flex; align-items: center; justify-content: center; gap: 7px; border-radius: 9px; background: #323c59; padding: 10px 14px; font-weight: 600; font-size: 13px; }
 .shell .action.primary { background: var(--accent); color: var(--accent-ink); }
 @media(max-width:830px) { .shell .scene { padding: 18px; background-position: 73% center; } }
+
+
+[data-theme=iris] { --accent:#c5b2ff; --accent-hi:#d4c4ff; --accent-ink:#23143e; --card:#242036; --bg:#161324; --bg-deep:#100f1c; --line:#403755; }
+[data-theme=contrast] { --accent:#fff090; --accent-hi:#fff090; --accent-ink:#101010; --card:#121212; --bg:#000; --bg-deep:#000; --line:#868686; --muted:#fff; --dim:#dedede; }
+.shell .content > h2 { margin:0 0 16px; }
+.shell .content > :is(.cards,section,.scene) { animation: enter .18s ease-out; }
+@keyframes enter { from { opacity:.65; transform:translateY(3px); } }
+@media (prefers-reduced-motion:reduce) {
+  *:not(.player, .player *), *::before, *::after { animation:none !important; transition:none !important; }
+}
+button:focus-visible { outline:2px solid var(--accent-hi); outline-offset:3px; }

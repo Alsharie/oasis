@@ -141,6 +141,20 @@ impl Engine {
         self.cfg = cfg;
     }
 
+    /// Outside work hours, freeze automatic breaks but finish manual breaks and expire pauses.
+    pub fn off_hours(&mut self, now: u64) -> Vec<EngineEvent> {
+        if self.breaking.is_some() {
+            return self.tick(now, 0, false);
+        }
+        self.last_tick = now;
+        self.held = false;
+        self.held_since = None;
+        if self.paused_until.is_some_and(|end| end <= now) {
+            self.paused_until = None;
+        }
+        Vec::new()
+    }
+
     pub fn tick(&mut self, now: u64, idle_secs: u64, suppressed: bool) -> Vec<EngineEvent> {
         let gap = now.saturating_sub(self.last_tick);
         self.last_tick = now;
@@ -311,12 +325,16 @@ impl Engine {
     }
 
     pub fn take_break_now(&mut self, now: u64) -> Result<Vec<EngineEvent>, EngineError> {
+        self.start_manual(BreakKind::Short, now)
+    }
+
+    pub fn start_manual(&mut self, kind: BreakKind, now: u64) -> Result<Vec<EngineEvent>, EngineError> {
         if self.breaking.is_some() {
             return Err(EngineError::Breaking);
         }
         self.paused_until = None;
         let mut ev = Vec::new();
-        self.start(BreakKind::Short, now, &mut ev);
+        self.start(kind, now, &mut ev);
         Ok(ev)
     }
 
@@ -639,6 +657,31 @@ mod tests {
         let (mut e, mut t) = (Engine::new(cfg(), 0), 0);
         run(&mut e, &mut t, 1200, 0);
         assert_eq!(e.pause_until(t + 100), Err(EngineError::Breaking));
+    }
+
+    #[test]
+    fn outside_hours_freeze_automatic_time_but_finish_manual_breaks() {
+        let mut e = Engine::new(cfg(), 0);
+        assert!(e.off_hours(3600).is_empty());
+        assert_eq!(e.snapshot(3600).secs_to_next, 1200);
+        e.take_break_now(3600).unwrap();
+        assert_eq!(e.off_hours(3620).len(), 1);
+        assert_eq!(e.snapshot(3620).phase, Phase::Running);
+        e.tick(3621, 0, false);
+        assert_eq!(e.snapshot(3621).secs_to_next, 1199);
+    }
+
+    #[test]
+    fn manual_long_break_uses_configured_duration_and_resets_both_clocks() {
+        let (mut e, mut t) = (Engine::new(EngineConfig { long_duration: 90, ..cfg() }, 0), 0);
+        run(&mut e, &mut t, 600, 0);
+        e.start_manual(BreakKind::Long, t).unwrap();
+        assert_eq!(e.snapshot(t).break_kind, Some(BreakKind::Long));
+        assert_eq!(e.snapshot(t).break_secs_left, Some(90));
+        assert_eq!(e.start_manual(BreakKind::Long, t), Err(EngineError::Breaking));
+        run(&mut e, &mut t, 90, 0);
+        assert_eq!(e.short_left(), cfg().short_interval);
+        assert_eq!(e.long_left(), cfg().long_interval);
     }
 
     #[test]

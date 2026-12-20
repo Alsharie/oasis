@@ -3,14 +3,38 @@
   import Segmented from '$lib/components/Segmented.svelte';
   import Slider from '$lib/components/Slider.svelte';
   import Toggle from '$lib/components/Toggle.svelte';
-  import type { Settings } from '$lib/types';
+  import type { Preferences, Settings, Wellness } from '$lib/types';
 
-  let { settings, update }: { settings: Settings; update: (p: Partial<Settings>) => void } = $props();
+  let { settings, update, change, live }: { change:(p:Partial<Preferences>)=>void; live:Wellness; settings: Settings; update: (p: Partial<Settings>) => void } = $props();
+  const prefs = $derived(settings.wellness);
+  const weekdays = ['Mon','Tue','Wed','Thu','Fri','Sat','Sun'];
   const limits = [0, 1, 2, 3].map((n) => ({ label: String(n), value: n }));
 </script>
 
 <h2>Breaks</h2>
 <div class="cards">
+  <Card label="Schedule">
+    <div class="row">
+      <div>Limit reminders to work hours<div class="sub">{live.outside ? 'Automatic breaks are on hold until your next shift' : 'Manual breaks are always available'}</div></div>
+      <Toggle label="Work hours" checked={prefs.workHours} onchange={workHours => change({workHours})}/>
+    </div>
+    {#if prefs.workHours}
+      <div class="days">
+        {#each weekdays as day,i}
+          {@const mask = 1 << i}
+          <button aria-pressed={!!(prefs.workDays & mask)} disabled={prefs.workDays === mask} onclick={() => change({workDays:prefs.workDays ^ mask})}>{day}</button>
+        {/each}
+      </div>
+      <div class="row">Start<Slider label="Work starts" value={prefs.startHour} min={0} max={23} step={1} unit=":00" onchange={startHour => change({startHour})}/></div>
+      <div class="row">End {prefs.startHour > prefs.endHour ? '(next day)' : prefs.startHour === prefs.endHour ? '(all day)' : ''}<Slider label="Work ends" value={prefs.endHour} min={0} max={23} step={1} unit=":00" onchange={endHour => change({endHour})}/></div>
+    {/if}
+    <div class="row">
+      <div>Adapt to my daily check-in<div class="sub">Tired or rated 1–2 shortens short-break intervals by 5 min. Dry shortens enabled blink intervals by 5 min. Both have a 5 min minimum and reset at midnight.</div></div>
+      <Toggle label="Adaptive reminders" checked={prefs.adaptive} onchange={adaptive => change({adaptive})}/>
+    </div>
+    {#if live.adapted || live.dry}<span>Today · {live.adapted ? 'Short breaks every ' + Math.max(5,settings.shortIntervalMin - 5) + ' min' : ''} {live.dry ? 'Blink every ' + Math.max(5,settings.blinkEveryMin - 5) + ' min' : ''}</span>{/if}
+    {#if live.meeting}<span>Call or full-screen app detected. Reminders are on hold.</span>{/if}
+  </Card>
   <Card label="Short break · 20-20-20">
     <div class="row"><span>Every</span><Slider label="short interval" value={settings.shortIntervalMin} min={5} max={60} step={5} unit="min" onchange={(v) => update({ shortIntervalMin: v })} /></div>
     <div class="row"><span>Lasts</span><Slider label="short duration" value={settings.shortDurationSec} min={10} max={60} step={5} unit="sec" onchange={(v) => update({ shortDurationSec: v })} /></div>
@@ -34,6 +58,9 @@
 </div>
 
 <style>
+  .days { display:flex; gap:6px; }
+  .days button { flex:1; background:var(--bg); padding:8px 0; border-radius:8px; }
+  .days button[aria-pressed=true] { background:var(--accent); color:var(--accent-ink); }
   h2 {
     margin: 0 0 18px;
     font-size: 18px;

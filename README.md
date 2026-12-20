@@ -12,6 +12,24 @@ Eye care for long screen days, for Windows 11. Blinkwell sits in the tray and:
 
 Blinkwell is a comfort and habit tool. It does not diagnose or treat anything; see an eye doctor for regular exams.
 
+## Taking a break
+
+- Use **Take break now** for a short break. The arrow beside it lets you start a long break using your configured duration. Both are also available in the tray.
+- In **Appearance**, select your default guide and background. **Preview break** runs the short-break screen without changing your timer or recording history.
+- On the primary display, switch between **Rest**, **Breathe** and **Blink** without changing the remaining time. The sound button toggles cues for this break. The moon switches to a dim background.
+- During a long break, **Just rest** ends the exercises without ending the break or awarding training credit. Open the daily check-in when you want to use it.
+- In the separate training window, pause, resume or start over. The session pauses automatically if a scheduled break begins. Session duration varies with difficulty.
+
+## Daily tools
+
+- **Focus & water** tracks a focus block and then a recovery period. Breaks, calls detected by the app and two minutes away suspend focus time. Scheduled eye breaks continue. Start the next block manually. Closing to the tray keeps the timer running. Quitting discards an unfinished block.
+- Log one glass at a time or undo a glass. The daily goal is a personal counter. Optional reminders count active time outside focus and stop at the goal.
+- In **Breaks**, set local work days and hours. Overnight shifts belong to their starting day. Matching start and end hours mean the whole selected day. Outside those hours scheduled breaks freeze. Windows microphone and presentation status are used for interruption detection, with no calendar access.
+- Optional adaptation shortens the short-break interval for tired eyes or ratings 1–2, and shortens enabled blink intervals for dryness. Each change is five minutes with a five-minute floor and lasts only for that local day. Warning signs override adaptation.
+- **Reports** shows seven days of active time, break completion, water and focus. Active time is an estimate from input recency while Blinkwell is running. It excludes breaks and idle periods after two minutes. Turn this counter off in Reports. Prior days without records cannot be reconstructed.
+- **Appearance** offers Lake, Aurora and Rain, a minimal timer, themes, sound levels, locally synthesized waves and rain, and WAV/MP3 chimes up to two seconds and 512 KB. WebView2 may require a click to enable sound. Relax and Stretch guides are available alongside Rest, Breathe and Blink. The movement prompts draw on [CCOHS workstation stretches](https://www.ccohs.ca/oshanswers/ergonomics/office/stretching.html).
+- In the main window, Alt+1, Alt+2 and Alt+3 open Overview, Focus & water and Reports. Alt+W logs a glass.
+
 ## Privacy
 
 Everything stays on this computer. There is no account, no network calls and no telemetry. You can export your history as CSV or delete it all from **General**.
@@ -21,7 +39,9 @@ Data lives in `%APPDATA%\com.blinkwell.app\`:
 | File | What |
 |---|---|
 | `settings.json` | your settings |
-| `history.db` | breaks, training sessions and check-ins (SQLite) |
+| `history.db` | breaks, training sessions, check-ins and daily activity totals (SQLite) |
+
+An imported chime is stored in local WebView2 storage. Selecting a preset or deleting all data removes that copy. CSV export includes activity totals, without the audio. No application names, keystrokes or screenshots are recorded.
 
 ## Develop
 

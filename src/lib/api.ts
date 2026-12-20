@@ -1,6 +1,6 @@
 import { invoke } from '@tauri-apps/api/core';
 import { listen } from '@tauri-apps/api/event';
-import type { Exercise, Settings, Snapshot, Step, TodayStats } from './types';
+import type { ReportDay, Wellness, Exercise, Settings, Snapshot, Step, TodayStats } from './types';
 
 export const SNAPSHOT_EVENT = 'blinkwell://snapshot';
 export const TODAY_EVENT = 'blinkwell://today';
@@ -11,6 +11,7 @@ export const saveSettings = (settings: Settings) => invoke<Settings>('save_setti
 export const postpone = () => invoke<void>('postpone');
 export const skip = () => invoke<void>('skip');
 export const emergencyExit = () => invoke<void>('emergency_exit');
+export const takeLongBreak = () => invoke<void>('take_long_break');
 export const takeBreakNow = () => invoke<void>('take_break_now');
 /** Omit `minutes` to pause until tomorrow 06:00. */
 export const pause = (minutes?: number) => invoke<void>('pause', { minutes: minutes ?? null });
@@ -50,3 +51,11 @@ export const getCheckinSeries = (days: number) => invoke<(number | null)[]>('get
 
 export const exportCsv = (path: string) => invoke<void>('export_csv', { path });
 export const resetAllData = () => invoke<Settings>('reset_all_data');
+
+
+export const onWellness = (cb: (s: Wellness) => void) =>
+  listen<Wellness>('blinkwell://wellness', e => cb(e.payload));
+export const focusAction = (action: 'start' | 'pause' | 'resume' | 'stop') =>
+  invoke<Wellness>('focus_action', { action });
+export const logWater = (delta: 1 | -1) => invoke<Wellness>('log_water', { delta });
+export const weekReport = () => invoke<ReportDay[]>('week_report');
