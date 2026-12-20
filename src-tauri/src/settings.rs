@@ -26,7 +26,10 @@ pub struct Settings {
     pub postpone_limit: u8,
     pub postpone_minutes: u32,
     pub pause_when_away: bool,
-    pub respect_fullscreen: bool,
+    #[serde(alias = "respectFullscreen")]
+    pub protect_calls: bool,
+    pub over_fullscreen: bool,
+    pub reminders: crate::reminders::Preferences,
     pub heads_up: bool,
     pub sounds: bool,
     pub start_with_windows: bool,
@@ -50,7 +53,7 @@ pub struct Settings {
     pub workspace_done: bool,
     pub workspace_pending: Vec<u8>,
     pub workspace_step: u8,
-    /// Set once the "Night Light is also on" toast has been shown.
+    /// Set once the "Night Light is also on" reminder has been shown.
     pub night_light_warned: bool,
 }
 
@@ -64,7 +67,9 @@ impl Default for Settings {
             postpone_limit: 2,
             postpone_minutes: 5,
             pause_when_away: true,
-            respect_fullscreen: true,
+            protect_calls: true,
+            over_fullscreen: true,
+            reminders: Default::default(),
             heads_up: true,
             sounds: true,
             start_with_windows: true,
@@ -111,6 +116,7 @@ impl Settings {
         self.evening_brightness = self.evening_brightness.clamp(70, 100);
         self.seen_exercises.dedup();
         self.wellness.sanitize();
+        self.reminders.sanitize();
         self.workspace_step = self.workspace_step.min(5);
         self.workspace_pending.retain(|&step| step < 6);
         self.workspace_pending.sort_unstable();
@@ -212,7 +218,7 @@ mod tests {
             (20, 20, 60, 5)
         );
         assert_eq!((s.postpone_limit, s.postpone_minutes), (2, 5));
-        assert!(s.pause_when_away && s.respect_fullscreen && s.heads_up && s.sounds && s.start_with_windows);
+        assert!(s.pause_when_away && s.protect_calls && s.over_fullscreen && s.heads_up && s.sounds && s.start_with_windows);
     }
 
     #[test]

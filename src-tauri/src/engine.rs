@@ -10,9 +10,6 @@ pub const IDLE_SHORT_SECS: u64 = 120;
 pub const GAP_SECS: u64 = 5;
 /// A short break is replaced by the long one if the long is due within this window.
 pub const LONG_MERGE_SECS: u64 = 300;
-/// A break held for a call/full screen starts anyway after this long, so a stuck
-/// "microphone in use" reading can never turn breaks off for good.
-pub const MAX_HOLD_SECS: u64 = 90 * 60;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "lowercase")]
@@ -39,7 +36,6 @@ pub struct EngineConfig {
     pub postpone_limit: u8,
     pub postpone_secs: u64,
     pub idle_counts_as_break: bool,
-    pub respect_suppression: bool,
     pub heads_up_secs: u64,
 }
 
@@ -53,8 +49,7 @@ impl From<&Settings> for EngineConfig {
             postpone_limit: s.postpone_limit,
             postpone_secs: s.postpone_minutes as u64 * 60,
             idle_counts_as_break: s.pause_when_away,
-            respect_suppression: s.respect_fullscreen,
-            heads_up_secs: if s.heads_up { 30 } else { 0 },
+            heads_up_secs: if s.heads_up { s.reminders.lead as u64 } else { 0 },
         }
     }
 }
@@ -116,7 +111,6 @@ pub struct Engine {
     heads_up_sent: bool,
     dodges: u8,
     held: bool,
-    held_since: Option<u64>,
     paused_until: Option<u64>,
 }
 
@@ -132,7 +126,6 @@ impl Engine {
             heads_up_sent: false,
             dodges: 0,
             held: false,
-            held_since: None,
             paused_until: None,
         }
     }
@@ -148,7 +141,6 @@ impl Engine {
         }
         self.last_tick = now;
         self.held = false;
-        self.held_since = None;
         if self.paused_until.is_some_and(|end| end <= now) {
             self.paused_until = None;
         }
@@ -176,7 +168,7 @@ impl Engine {
 
         // While a full-screen app or call is on, no input doesn't mean rest:
         // the eyes are on the screen. Sleep/lock gaps still count.
-        let hold = self.cfg.respect_suppression && suppressed;
+        let hold = suppressed;
         let input_idle = if hold { 0 } else { idle_secs };
         let eff = if gap > GAP_SECS {
             input_idle.max(gap)
@@ -201,8 +193,7 @@ impl Engine {
             ev.push(EngineEvent::HeadsUp(kind));
         }
         if let Some(kind) = self.due_kind() {
-            let since = *self.held_since.get_or_insert(now);
-            if hold && now.saturating_sub(since) < MAX_HOLD_SECS {
+            if hold {
                 self.held = true;
             } else {
                 self.start(kind, now, &mut ev);
@@ -228,7 +219,6 @@ impl Engine {
         self.dodges = 0;
         self.heads_up_sent = false;
         self.held = false;
-        self.held_since = None;
     }
 
     fn short_left(&self) -> u64 {
@@ -254,7 +244,6 @@ impl Engine {
     fn start(&mut self, kind: BreakKind, now: u64, ev: &mut Vec<EngineEvent>) {
         let ends_at = now + self.duration(kind);
         self.held = false;
-        self.held_since = None;
         self.breaking = Some(ActiveBreak { kind, started_at: now, ends_at });
         ev.push(EngineEvent::BreakStarted { kind, ends_at });
     }
@@ -324,6 +313,16 @@ impl Engine {
         self.end_current(Outcome::EmergencyExit, false)
     }
 
+    pub fn delay_upcoming(&mut self) -> Result<Vec<EngineEvent>, EngineError> {
+        if self.breaking.is_some() || self.paused_until.is_some() || self.held || self.next().1 > self.cfg.heads_up_secs {
+            return Err(EngineError::NotBreaking);
+        }
+        if !self.can_dodge() { return Err(EngineError::DodgeLimitReached); }
+        let mut events = Vec::new();
+        self.finish(self.next().0, Outcome::Postponed, &mut events);
+        Ok(events)
+    }
+
     pub fn take_break_now(&mut self, now: u64) -> Result<Vec<EngineEvent>, EngineError> {
         self.start_manual(BreakKind::Short, now)
     }
@@ -344,7 +343,6 @@ impl Engine {
         }
         self.paused_until = Some(until);
         self.held = false;
-        self.held_since = None;
         Ok(())
     }
 
@@ -622,11 +620,6 @@ mod tests {
         assert_eq!(heads_ups(&run_s(&mut e, &mut t, 1200, true)), 0);
     }
 
-    #[test]
-    fn suppression_ignored_when_setting_off() {
-        let (mut e, mut t) = (Engine::new(EngineConfig { respect_suppression: false, ..cfg() }, 0), 0);
-        assert_eq!(started(&run_s(&mut e, &mut t, 1200, true)), vec![BreakKind::Short]);
-    }
 
     #[test]
     fn pause_stops_breaks_and_auto_resumes() {
@@ -739,10 +732,10 @@ mod tests {
     }
 
     #[test]
-    fn held_break_starts_after_90_min_anyway() {
+    fn protected_fullscreen_stays_protected_until_exit() {
         let (mut e, mut t) = (Engine::new(cfg(), 0), 0);
-        assert!(started(&run_s(&mut e, &mut t, 1200 + MAX_HOLD_SECS - 1, true)).is_empty());
-        assert_eq!(started(&run_s(&mut e, &mut t, 1, true)).len(), 1);
+        assert!(started(&run_s(&mut e, &mut t, 1200 + 7200, true)).is_empty());
+        assert_eq!(started(&run_s(&mut e, &mut t, 1, false)).len(), 1);
     }
 
     #[test]

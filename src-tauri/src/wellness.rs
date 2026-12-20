@@ -6,7 +6,7 @@ use chrono::{Datelike, Local, Timelike};
 use serde::{Deserialize, Serialize};
 use std::sync::Arc;
 use tauri::{AppHandle, Emitter, Manager};
-use tauri_plugin_notification::NotificationExt;
+use crate::reminders::Kind;
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(default, rename_all = "camelCase")]
@@ -114,6 +114,9 @@ pub struct Tracker {
 }
 
 impl Tracker {
+    pub fn reminder_info(&self) -> (u32,u32,u64) {
+        (self.state.glasses, self.state.sessions, self.state.focus_left)
+    }
     pub fn outside(&self) -> bool {
         self.state.outside
     }
@@ -174,7 +177,7 @@ impl Tracker {
         Ok(())
     }
 
-    fn advance(&mut self, gap: u64, away: bool, interrupted: bool) -> Option<&'static str> {
+    fn advance(&mut self, gap: u64, away: bool, interrupted: bool) -> Option<Kind> {
         let s = &mut self.state;
         s.waiting = s.focus_left > 0 && !s.paused && (interrupted || (away && !s.recovery));
         if s.focus_left == 0 || s.paused || s.waiting || gap > GAP_SECS {
@@ -187,13 +190,13 @@ impl Tracker {
         if s.recovery {
             s.recovery = false;
             s.focus_total = 0;
-            Some("Rest complete. Start another focus session when ready.")
+            Some(Kind::Recovery)
         } else {
             s.sessions += 1;
             s.recovery = true;
             s.focus_left = self.rest_length;
             s.focus_total = self.rest_length;
-            Some("Focus session complete. Time to rest.")
+            Some(Kind::Focus)
         }
     }
 }
@@ -221,7 +224,7 @@ pub fn tick(app: &AppHandle, st: &AppState, gap: u64, idle: u64, suppressed: boo
     let working = p.working(now.weekday().num_days_from_monday(), now.hour());
     let mut tracker = st.wellness.lock().unwrap();
     let loaded = tracker.load(st, now.timestamp()).is_ok();
-    let meeting = suppressed && settings.respect_fullscreen;
+    let meeting = suppressed;
     tracker.state.outside = !working;
     tracker.state.meeting = meeting;
     tracker.state.adapted =
@@ -262,7 +265,7 @@ pub fn tick(app: &AppHandle, st: &AppState, gap: u64, idle: u64, suppressed: boo
         }
     }
     let quiet =
-        !working || meeting || phase != Phase::Running || away || tracker.state.focus_left > 0;
+        settings.reminders.muted(now.hour()) || !working || meeting || phase != Phase::Running || away || tracker.state.focus_left > 0;
     let mut notice = focus_notice;
     if !p.hydration || tracker.state.glasses >= p.goal {
         tracker.water_clock = 0;
@@ -270,22 +273,17 @@ pub fn tick(app: &AppHandle, st: &AppState, gap: u64, idle: u64, suppressed: boo
         tracker.water_clock += gap;
         if tracker.water_clock >= p.water_every as u64 * 60 {
             tracker.water_clock = 0;
-            notice = Some("Water break? Log a glass in Blinkwell.");
+            notice = Some(Kind::Water);
         }
     }
     let status = tracker.state.clone();
     drop(tracker);
-    let _ = app.emit_to("main", "blinkwell://wellness", status);
+    let _ = app.emit_to("main", "oasis://wellness", status);
     if completed {
         let _ = app.emit(crate::runtime::TODAY_EVENT, ());
     }
-    if let Some(body) = notice {
-        let _ = app
-            .notification()
-            .builder()
-            .title("Blinkwell")
-            .body(body)
-            .show();
+    if let Some(kind) = notice {
+        crate::reminders::queue(app,kind);
     }
     Gate {
         working,
@@ -323,6 +321,7 @@ pub fn log_water(app: AppHandle, delta: i32) -> Result<Status, String> {
     tracker.water_clock = 0;
     let status = tracker.state.clone();
     drop(tracker);
+    crate::reminders::cancel(&app,Kind::Water);
     let _ = app.emit(crate::runtime::TODAY_EVENT, ());
     Ok(status)
 }

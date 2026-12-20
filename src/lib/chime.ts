@@ -1,5 +1,5 @@
 import type { Preferences } from './types';
-// WebView2 shares same-origin storage between Blinkwell windows.
+// WebView2 shares same-origin storage between Oasis windows.
 const audioKey = 'blinkwell.customChime';
 export function clearCustomChime() { localStorage.removeItem(audioKey); }
 

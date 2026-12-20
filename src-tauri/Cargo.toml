@@ -1,12 +1,12 @@
 [package]
-name = "blinkwell"
+name = "oasis"
 version = "0.1.0"
-description = "Blinkwell — eye care for long screen days"
-authors = ["Blinkwell"]
+description = "Oasis — eye care for long screen days"
+authors = ["Oasis"]
 edition = "2024"
 
 [lib]
-name = "blinkwell_lib"
+name = "oasis_lib"
 crate-type = ["staticlib", "cdylib", "rlib"]
 
 [build-dependencies]
@@ -16,7 +16,6 @@ tauri-build = { version = "2", features = [] }
 tauri = { version = "2", features = ["tray-icon", "image-png"] }
 tauri-plugin-single-instance = "2"
 tauri-plugin-autostart = "2"
-tauri-plugin-notification = "2"
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
 chrono = "0.4"
@@ -30,6 +29,7 @@ windows = { version = "0.61", features = [
   "Win32_UI_Input_KeyboardAndMouse",
   "Win32_System_SystemInformation",
   "Win32_UI_Shell",
+  "Win32_UI_WindowsAndMessaging",
   "Win32_System_Registry",
   "Win32_Graphics_Gdi",
   "Win32_UI_ColorSystem",

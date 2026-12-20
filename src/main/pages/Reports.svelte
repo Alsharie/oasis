@@ -44,7 +44,7 @@
   </div>
   <Card label="Daily activity">
     <Segmented options={[{label:'Screen time',value:'active'},{label:'Breaks',value:'breaks'},{label:'Water',value:'glasses'},{label:'Focus',value:'sessions'}]} value={metric} onchange={v => metric = v}/>
-    {#if !points.some(Boolean)}<span class="empty">No entries yet. This chart fills in as you use Blinkwell.</span>{/if}
+    {#if !points.some(Boolean)}<span class="empty">No entries yet. This chart fills in as you use Oasis.</span>{/if}
     <div class="chart">
       {#each days as d,i (d.day)}
         <button aria-pressed={selection === i} onclick={() => selection = i}>

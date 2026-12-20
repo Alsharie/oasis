@@ -13,6 +13,16 @@
 
 <h2>Breaks</h2>
 <div class="cards">
+  <Card label="Full-screen video &amp; games">
+    <div class="row">
+      <div>Show breaks over full-screen apps<div class="sub">Keep the timer running during videos and games. Use borderless mode if a game hides the overlay. Turn this off to wait until full screen ends.</div></div>
+      <Toggle label="Show breaks over full-screen apps" checked={settings.overFullscreen} onchange={overFullscreen => update({overFullscreen})}/>
+    </div>
+    <div class="row">
+      <div>Wait while my microphone is in use<div class="sub">Applies to calls and game voice chat, even in full screen.</div></div>
+      <Toggle label="Wait while my microphone is in use" checked={settings.protectCalls} onchange={protectCalls => update({protectCalls})}/>
+    </div>
+  </Card>
   <Card label="Schedule">
     <div class="row">
       <div>Limit reminders to work hours<div class="sub">{live.outside ? 'Automatic breaks are on hold until your next shift' : 'Manual breaks are always available'}</div></div>
@@ -52,8 +62,7 @@
       <div>Pause when I'm away<div class="sub">2 min away counts as a break</div></div>
       <Toggle label="Pause when away" checked={settings.pauseWhenAway} onchange={(v) => update({ pauseWhenAway: v })} />
     </div>
-    <div class="row"><span>Don't interrupt full-screen apps &amp; calls</span><Toggle label="Don't interrupt full-screen apps and calls" checked={settings.respectFullscreen} onchange={(v) => update({ respectFullscreen: v })} /></div>
-    <div class="row"><span>Heads-up 30 s before a break</span><Toggle label="Heads-up before a break" checked={settings.headsUp} onchange={(v) => update({ headsUp: v })} /></div>
+    <div class="row"><span>Heads-up {settings.reminders.lead} s before a break</span><Toggle label="Heads-up before a break" checked={settings.headsUp} onchange={(v) => update({ headsUp: v })} /></div>
   </Card>
 </div>
 

@@ -1,6 +1,7 @@
 mod checkin;
 mod screen;
 mod blink;
+mod reminders;
 mod training;
 mod commands;
 mod engine;
@@ -34,7 +35,6 @@ pub fn run() {
             MacosLauncher::LaunchAgent,
             Some(vec!["--minimized"]),
         ))
-        .plugin(tauri_plugin_notification::init())
         .plugin(tauri_plugin_dialog::init())
         .setup(|app| {
             let handle = app.handle().clone();
@@ -64,6 +64,9 @@ pub fn run() {
             Ok(())
         })
         .invoke_handler(tauri::generate_handler![
+            reminders::reminder_ready,
+            reminders::answer_reminder,
+            reminders::preview_reminder,
             wellness::focus_action,
             wellness::log_water,
             wellness::week_report,

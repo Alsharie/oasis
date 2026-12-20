@@ -1,0 +1,38 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1024" height="1024" viewBox="0 0 256 256">
+  <title>Oasis</title>
+  <defs>
+    <linearGradient id="night" x2=".28" y2="1">
+      <stop stop-color="#243e79"/>
+      <stop offset=".55" stop-color="#11244d"/>
+      <stop offset="1" stop-color="#071636"/>
+    </linearGradient>
+    <radialGradient id="glow" cx=".48" cy=".43" r=".55">
+      <stop stop-color="#a38cff" stop-opacity=".6"/>
+      <stop offset="1" stop-color="#6a63f4" stop-opacity="0"/>
+    </radialGradient>
+    <linearGradient id="moon" x1=".3" y1=".1" x2=".65" y2=".95">
+      <stop stop-color="#fffce6"/>
+      <stop offset="1" stop-color="#ffbd77"/>
+    </linearGradient>
+    <linearGradient id="crest" x1="0" y1="1" x2=".98" y2=".14">
+      <stop stop-color="#36b5ec"/>
+      <stop offset=".56" stop-color="#50efd3"/>
+      <stop offset="1" stop-color="#bbfff1"/>
+    </linearGradient>
+    <linearGradient id="deep" x1=".1" y1="1" x2=".9" y2=".1">
+      <stop stop-color="#5770fc"/>
+      <stop offset="1" stop-color="#38dcfa"/>
+    </linearGradient>
+    <clipPath id="tile"><rect x="4" y="4" width="248" height="248" rx="60"/></clipPath>
+  </defs>
+  <g clip-path="url(#tile)">
+    <rect width="256" height="256" fill="url(#night)"/>
+    <rect width="256" height="256" fill="url(#glow)"/>
+    <path fill="url(#moon)" d="M64 127a67 67 0 1 1 130-23c-44 6-84-9-130 23Z"/>
+    <path fill="#fffbe1" d="M199 38q2 16 17 19-15 2-17 18-3-16-18-18 15-3 18-19Z"/>
+    <path fill="url(#crest)" d="M27 173c55-85 132-17 203-71-37 93-133 29-203 71Z"/>
+    <path fill="url(#deep)" d="M46 194c49-43 116 2 168-39-32 76-118 28-168 39Z"/>
+    <path fill="#71eae4" d="M91 215c29-12 47-1 78-10-20 20-50 14-78 10Z"/>
+  </g>
+  <rect x="5" y="5" width="246" height="246" rx="59" fill="none" stroke="#b6edff" stroke-opacity=".24" stroke-width="2"/>
+</svg>

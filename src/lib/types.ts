@@ -32,7 +32,9 @@ export interface Settings {
   postponeLimit: number;
   postponeMinutes: number;
   pauseWhenAway: boolean;
-  respectFullscreen: boolean;
+  protectCalls: boolean;
+  overFullscreen: boolean;
+  reminders: ReminderSettings;
   headsUp: boolean;
   sounds: boolean;
   startWithWindows: boolean;
@@ -115,4 +117,22 @@ export interface ReportDay {
   glasses: number;
   sessions: number;
   training: number;
+}
+
+
+export type ReminderKind = 'blink'|'water'|'posture'|'move'|'breathe'|'heads'|'training'|'checkin'|'focus'|'recovery'|'night';
+export interface ReminderStyle {
+  seconds: number;
+  corner: string;
+  sound: boolean;
+}
+export interface ReminderSettings {
+  styles: Partial<Record<ReminderKind,ReminderStyle>>;
+  posture:boolean; postureMin:number;
+  movement:boolean; movementMin:number;
+  breathing:boolean; breathingMin:number;
+  checkin:boolean; checkinHour:number;
+  focus:boolean; lead:number;
+  quiet:boolean; quietStart:number; quietEnd:number;
+  spacing:number; snooze:number;
 }

@@ -170,7 +170,7 @@
 <main class:dim class:compact={prefs?.compact} data-theme={prefs?.theme}>
   {#if scene}<Lake scene={prefs?.scene}/>{/if}
   <header>
-    <div class="brand"><Eye size={26}/>Blinkwell</div>
+    <div class="brand"><img src="/oasis.svg" width="32" height="32" alt=""/>Oasis</div>
     <span class="kind">{preview ? 'Preview' : long ? 'Long break' : 'Short break'}</span>
     <div class="tools">
       {#if interactive}
@@ -268,7 +268,7 @@
   header, .brand, .tools, .row, .actions, button, .modes, .tip, .escape { display: flex; align-items: center; gap: 9px; }
   header { padding: clamp(12px,3vh,32px) 3vw; }
   .brand { font-size: 18px; font-weight: 650; letter-spacing: -.4px; }
-  .brand :global(svg), .tip { color: var(--accent-hi); }
+  .tip { color: var(--accent-hi); }
   .kind { border-left: 1px solid #ffffff38; margin-left: 6px; padding-left: 15px; color: #c1cfe5; }
   .tools { margin-left: auto; }
   small { color: var(--muted); }

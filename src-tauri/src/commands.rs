@@ -12,7 +12,6 @@ use serde::Serialize;
 use std::sync::Arc;
 use tauri::{AppHandle, Emitter, Manager, WebviewUrl, WebviewWindowBuilder};
 use tauri_plugin_autostart::ManagerExt;
-use tauri_plugin_notification::NotificationExt;
 
 #[derive(Serialize)]
 #[serde(rename_all = "camelCase")]
@@ -32,7 +31,7 @@ fn err(e: EngineError) -> String {
 }
 
 /// Run an engine action, apply its events and push a fresh snapshot.
-fn act(
+pub(crate) fn act(
     app: &AppHandle,
     f: impl FnOnce(&mut crate::engine::Engine, u64) -> Result<Vec<crate::engine::EngineEvent>, EngineError>,
 ) -> Result<(), String> {
@@ -93,6 +92,7 @@ pub fn reset_all_data(app: AppHandle) -> Result<Settings, String> {
         state.history.lock().unwrap().clear_all().map_err(|e| e.to_string())?;
         *tracker = Default::default();
     }
+    crate::reminders::reset(&app);
     let _ = app.emit(TODAY_EVENT, ());
     apply_settings(&app, Settings::default())
         .map_err(|e| format!("History deleted, but settings could not be reset. {e}"))
@@ -203,7 +203,7 @@ pub fn start_training(app: AppHandle) {
     // Build off the main thread (see overlay.rs).
     std::thread::spawn(move || {
         let built = WebviewWindowBuilder::new(&app, "training", WebviewUrl::App("training".into()))
-            .title("Blinkwell — Eye training")
+            .title("Oasis — Eye training")
             .inner_size(760.0, 560.0)
             .min_inner_size(640.0, 480.0)
             .center()
@@ -227,6 +227,7 @@ pub fn finish_training(app: AppHandle, kind: String) -> Result<u32, String> {
     h.record_training(now, &kind).map_err(|e| e.to_string())?;
     let streak = h.training_streak(now).map_err(|e| e.to_string())?;
     drop(h);
+    crate::reminders::cancel(&app, crate::reminders::Kind::Training);
     let _ = app.emit(TODAY_EVENT, ());
     Ok(streak)
 }
@@ -254,16 +255,12 @@ pub fn submit_checkin(app: AppHandle, score: u8, symptoms: Vec<String>) -> Resul
         .record_checkin(now_secs() as i64, score, &symptoms)
         .map_err(|e| e.to_string())?;
     st(&app).wellness.lock().unwrap().refresh();
+    crate::reminders::cancel(&app, crate::reminders::Kind::Checkin);
     let _ = app.emit(TODAY_EVENT, ());
     let red_flag = crate::checkin::has_red_flag(&symptoms);
     if red_flag {
-        // Also as a system notification, so it outlives the break overlay it may come from.
-        let _ = app
-            .notification()
-            .builder()
-            .title("Please see an eye doctor or urgent care now")
-            .body("These symptoms can be signs of a problem that needs a doctor today. Blinkwell can't assess them.")
-            .show();
+        // Keep the warning available after a break window closes.
+        crate::reminders::open_page(&app, "health");
     }
     Ok(CheckinResult { red_flag })
 }

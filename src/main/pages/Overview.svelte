@@ -22,7 +22,7 @@
     if (resting) return snap.breakKind === 'long' ? 'Long break remaining' : 'Short break remaining';
     if (paused) return snap.pausedUntil ? 'Paused until ' + new Date(snap.pausedUntil * 1000).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }) : 'Paused';
     if (live.outside) return 'Outside work hours';
-    if (snap.phase === 'held') return 'Waiting for call or full screen to end';
+    if (snap.phase === 'held') return 'Break on hold · call or full screen';
     return snap.nextKind === 'long' ? 'Next long break in' : 'Next short break in';
   });
   let busy = $state(false);

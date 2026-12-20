@@ -8,14 +8,17 @@ use chrono::{DateTime, Duration, Local, NaiveTime, TimeZone};
 use std::sync::Arc;
 use std::time::Duration as StdDuration;
 use tauri::{AppHandle, Emitter, Manager};
-use tauri_plugin_notification::NotificationExt;
+use crate::reminders::{self,Kind};
 
-pub const SNAPSHOT_EVENT: &str = "blinkwell://snapshot";
+pub const SNAPSHOT_EVENT: &str = "oasis://snapshot";
 /// Today's numbers changed (a break ended, idle credit, training, check-in).
-pub const TODAY_EVENT: &str = "blinkwell://today";
+pub const TODAY_EVENT: &str = "oasis://today";
 
-/// Local day on which the daily training reminder was last sent.
-static REMINDER_SENT: std::sync::Mutex<Option<chrono::NaiveDate>> = std::sync::Mutex::new(None);
+fn break_inputs(idle:u64, fullscreen:bool, mic:bool, over:bool, protect:bool) -> (u64,bool) {
+    // Passive video playback and controller-only games have no mouse input.
+    let screen_idle = if fullscreen || mic { 0 } else { idle };
+    (screen_idle, (fullscreen && !over) || (mic && protect))
+}
 
 pub fn spawn(app: AppHandle) {
     std::thread::spawn(move || {
@@ -35,10 +38,14 @@ pub fn spawn(app: AppHandle) {
 
 fn tick_once(app: &AppHandle, gap: u64) {
     let st = app.state::<Arc<AppState>>();
-    let (idle, suppressed) = (st.probe.idle_secs(), st.probe.suppressed());
+    let settings = st.settings.lock().unwrap().clone();
+    let fullscreen = st.probe.fullscreen();
+    let mic = st.probe.microphone();
+    let idle = st.probe.idle_secs();
+    let (screen_idle, suppressed) = break_inputs(idle,fullscreen,mic,settings.over_fullscreen,settings.protect_calls);
     let gate = crate::wellness::tick(app, &st, gap, idle, suppressed);
     let events = if gate.working {
-        st.engine.lock().unwrap().tick(now_secs(), idle, suppressed)
+        st.engine.lock().unwrap().tick(now_secs(), screen_idle, suppressed)
     } else {
         st.engine.lock().unwrap().off_hours(now_secs())
     };
@@ -46,10 +53,8 @@ fn tick_once(app: &AppHandle, gap: u64) {
     let snap = emit_snapshot(app);
     overlay::reconcile_now(app);
 
-    let (blink_on, every) = {
-        let s = st.settings.lock().unwrap();
-        (s.blink_reminders && !gate.quiet, gate.blink_every as u64 * 60)
-    };
+    let blink_on = settings.blink_reminders && !gate.quiet;
+    let every = gate.blink_every as u64 * 60;
     let allowed = crate::blink::blink_allowed(blink_on, snap.phase, suppressed, idle, snap.secs_to_next);
     let due = {
         let mut t = crate::blink::TIMER.lock().unwrap();
@@ -57,11 +62,9 @@ fn tick_once(app: &AppHandle, gap: u64) {
         t.tick(gap, allowed)
     };
     if due {
-        crate::blink::show_cue(app);
+        reminders::queue(app,Kind::Blink);
     }
-    if !gate.quiet && snap.phase == crate::engine::Phase::Running && now_secs() % 30 == 0 {
-        training_reminder(app);
-    }
+    reminders::tick(app,&settings,&snap,gap,gate.quiet,!gate.working || suppressed);
 }
 
 fn update_screen(app: &AppHandle, ctl: &mut ScreenCtl) {
@@ -85,37 +88,7 @@ fn warn_night_light(app: &AppHandle) {
         if let Err(e) = crate::settings::save(&st.settings_path, &s) {
             eprintln!("settings: {e}");
         }
-        let _ = app
-            .notification()
-            .builder()
-            .title("Blinkwell")
-            .body("Windows Night Light is also on — use one of them so the screen isn't double-warmed.")
-            .show();
-    }
-}
-
-fn training_reminder(app: &AppHandle) {
-    let st = app.state::<Arc<AppState>>();
-    let (on, hour) = {
-        let s = st.settings.lock().unwrap();
-        (s.training_reminder, s.training_reminder_hour)
-    };
-    if !on {
-        return;
-    }
-    let now = Local::now();
-    let (from, to) = crate::history::local_day_bounds(now.timestamp());
-    let trained = st.history.lock().unwrap().training_count(from, to).unwrap_or(0) > 0;
-    let mut sent = REMINDER_SENT.lock().unwrap();
-    if reminder_due(now, hour, trained, *sent == Some(now.date_naive())) {
-        *sent = Some(now.date_naive());
-        drop(sent);
-        let _ = app
-            .notification()
-            .builder()
-            .title("Blinkwell")
-            .body("Time for your eye training")
-            .show();
+        reminders::queue(app,Kind::Night);
     }
 }
 
@@ -124,7 +97,7 @@ pub fn apply_events(app: &AppHandle, events: Vec<EngineEvent>) {
     let now = now_secs() as i64;
     let hide = crate::blink::TIMER.lock().unwrap().observe(&events);
     if hide {
-        crate::blink::hide_cue(app);
+        reminders::break_started(app);
     }
     for e in events {
         match e {
@@ -139,7 +112,7 @@ pub fn apply_events(app: &AppHandle, events: Vec<EngineEvent>) {
                 let _ = app.emit(TODAY_EVENT, ());
             }
             EngineEvent::HeadsUp(_) => {
-                let _ = app.notification().builder().title("Blinkwell").body("Break in 30 seconds").show();
+                reminders::queue(app,Kind::Heads);
             }
         }
     }
@@ -190,6 +163,15 @@ mod tests {
         assert_eq!(next_six_am(at(2026, 12, 19, 23)), at(2026, 12, 20, 6));
         assert_eq!(next_six_am(at(2026, 12, 19, 5)), at(2026, 12, 19, 6));
         assert_eq!(next_six_am(at(2026, 12, 19, 6)), at(2026, 12, 20, 6));
+    }
+
+    #[test]
+    fn fullscreen_without_input_counts_and_call_protection_is_independent() {
+        assert_eq!(break_inputs(600,true,false,true,true),(0,false));
+        assert_eq!(break_inputs(600,true,false,false,true),(0,true));
+        assert_eq!(break_inputs(600,true,true,true,true),(0,true));
+        assert_eq!(break_inputs(600,true,true,true,false),(0,false));
+        assert_eq!(break_inputs(600,false,false,true,true),(600,false));
     }
 
     #[test]

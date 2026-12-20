@@ -1,6 +1,6 @@
 {
   "$schema": "https://schema.tauri.app/config/2",
-  "productName": "Blinkwell",
+  "productName": "Oasis",
   "version": "0.1.0",
   "identifier": "com.blinkwell.app",
   "build": {
@@ -13,7 +13,7 @@
     "windows": [
       {
         "label": "main",
-        "title": "Blinkwell",
+        "title": "Oasis",
         "width": 900,
         "height": 620,
         "minWidth": 760,
@@ -38,11 +38,11 @@
       "icons/icon.icns",
       "icons/icon.ico"
     ],
-    "publisher": "Blinkwell",
-    "copyright": "© 2026 Blinkwell",
+    "publisher": "Oasis",
+    "copyright": "© 2026 Oasis",
     "category": "Utility",
-    "shortDescription": "Eye care for long screen days",
-    "longDescription": "Blinkwell reminds you to rest your eyes with 20-20-20 breaks and longer breaks, guides short eye exercises, nudges you to blink, warms and dims the screen in the evening, and keeps a private daily eye check-in. Everything stays on your computer.",
+    "shortDescription": "Screen breaks and focus for Windows",
+    "longDescription": "Oasis combines guided screen breaks, focus sessions, eye exercises, water reminders and weekly activity reports. Everything stays on your computer.",
     "windows": {
       "nsis": {
         "installMode": "currentUser"

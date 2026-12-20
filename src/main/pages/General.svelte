@@ -17,7 +17,7 @@
 
   async function exportHistory() {
     const day = new Date().toISOString().slice(0, 10);
-    const path = await saveDialog({ defaultPath: `blinkwell-history-${day}.csv`, filters: [{ name: 'CSV', extensions: ['csv'] }] });
+    const path = await saveDialog({ defaultPath: `oasis-history-${day}.csv`, filters: [{ name: 'CSV', extensions: ['csv'] }] });
     if (!path) return;
     try {
       await exportCsv(path);
@@ -28,7 +28,7 @@
   }
 
   async function reset() {
-    const ok = await ask('Delete all history and reset settings?', { title: 'Blinkwell', kind: 'warning', okLabel: 'Delete', cancelLabel: 'Cancel' });
+    const ok = await ask('Delete all history and reset settings?', { title: 'Oasis', kind: 'warning', okLabel: 'Delete', cancelLabel: 'Cancel' });
     if (!ok) return;
     try {
       onreset(await resetAllData());

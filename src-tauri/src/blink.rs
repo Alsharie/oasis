@@ -1,10 +1,8 @@
-//! Blink reminders: a timer over allowed screen time, and the small click-through
-//! cue window in the bottom-right corner.
+//! Tracks active screen time between blink reminders.
 
 use crate::engine::{EngineEvent, Phase};
 use std::sync::Mutex;
-use std::time::Duration;
-use tauri::{AppHandle, Manager, PhysicalPosition, Position, WebviewUrl, WebviewWindowBuilder};
+
 
 pub struct BlinkTimer {
     every: u64,
@@ -63,63 +61,6 @@ impl BlinkTimer {
         }
         false
     }
-}
-
-const LABEL: &str = "blink";
-const SIZE: f64 = 180.0;
-const MARGIN: f64 = 24.0;
-const SHOW_FOR: Duration = Duration::from_secs(4);
-
-/// Hide the cue now (a break is starting).
-pub fn hide_cue(app: &AppHandle) {
-    if let Some(w) = app.get_webview_window(LABEL) {
-        let _ = w.hide();
-    }
-}
-
-/// Show the cue for a few seconds. Never takes focus and lets clicks pass through.
-pub fn show_cue(app: &AppHandle) {
-    let app = app.clone();
-    // Off the main thread: window creation from it can deadlock on Windows.
-    std::thread::spawn(move || {
-        let w = match app.get_webview_window(LABEL) {
-            Some(w) => w,
-            None => match WebviewWindowBuilder::new(&app, LABEL, WebviewUrl::App("blink".into()))
-                .title("Blink")
-                .inner_size(SIZE, SIZE)
-                .decorations(false)
-                .transparent(true)
-                .shadow(false)
-                .always_on_top(true)
-                .skip_taskbar(true)
-                .resizable(false)
-                .focused(false)
-                .focusable(false)
-                .visible(false)
-                .build()
-            {
-                Ok(w) => w,
-                Err(e) => {
-                    eprintln!("blink window: {e}");
-                    return;
-                }
-            },
-        };
-        let _ = w.set_ignore_cursor_events(true);
-        if let Ok(Some(m)) = app.primary_monitor() {
-            let area = m.work_area();
-            let scale = m.scale_factor();
-            let side = ((SIZE + MARGIN) * scale) as i32;
-            let pos = PhysicalPosition::new(
-                area.position.x + area.size.width as i32 - side,
-                area.position.y + area.size.height as i32 - side,
-            );
-            let _ = w.set_position(Position::Physical(pos));
-        }
-        let _ = w.show();
-        std::thread::sleep(SHOW_FOR);
-        let _ = w.hide();
-    });
 }
 
 #[cfg(test)]

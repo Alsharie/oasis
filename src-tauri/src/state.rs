@@ -10,6 +10,7 @@ use std::time::{SystemTime, UNIX_EPOCH};
 use tauri::{AppHandle, Manager};
 
 pub struct AppState {
+    pub reminders: Mutex<crate::reminders::Queue>,
     pub wellness: Mutex<crate::wellness::Tracker>,
     pub engine: Mutex<Engine>,
     pub settings: Mutex<Settings>,
@@ -34,6 +35,7 @@ impl AppState {
             History::open_in_memory()
         })?;
         Ok(AppState {
+            reminders: Mutex::default(),
             wellness: Mutex::default(),
             engine: Mutex::new(Engine::new(EngineConfig::from(&s), now_secs())),
             settings: Mutex::new(s),

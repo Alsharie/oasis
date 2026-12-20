@@ -2,8 +2,8 @@ import { invoke } from '@tauri-apps/api/core';
 import { listen } from '@tauri-apps/api/event';
 import type { ReportDay, Wellness, Exercise, Settings, Snapshot, Step, TodayStats } from './types';
 
-export const SNAPSHOT_EVENT = 'blinkwell://snapshot';
-export const TODAY_EVENT = 'blinkwell://today';
+export const SNAPSHOT_EVENT = 'oasis://snapshot';
+export const TODAY_EVENT = 'oasis://today';
 
 export const getSnapshot = () => invoke<Snapshot>('get_snapshot');
 export const getSettings = () => invoke<Settings>('get_settings');
@@ -54,7 +54,7 @@ export const resetAllData = () => invoke<Settings>('reset_all_data');
 
 
 export const onWellness = (cb: (s: Wellness) => void) =>
-  listen<Wellness>('blinkwell://wellness', e => cb(e.payload));
+  listen<Wellness>('oasis://wellness', e => cb(e.payload));
 export const focusAction = (action: 'start' | 'pause' | 'resume' | 'stop') =>
   invoke<Wellness>('focus_action', { action });
 export const logWater = (delta: 1 | -1) => invoke<Wellness>('log_water', { delta });

@@ -23,7 +23,7 @@
       <Toggle label="Mini routine in long breaks" checked={settings.trainingInLongBreaks} onchange={(v) => update({ trainingInLongBreaks: v })} />
     </div>
     <div class="row">
-      <div>Daily training reminder<div class="sub">A toast if you haven't trained yet</div></div>
+      <div>Daily training reminder<div class="sub">An Oasis reminder if you haven’t trained yet</div></div>
       <Toggle label="Daily training reminder" checked={settings.trainingReminder} onchange={(v) => update({ trainingReminder: v })} />
     </div>
     {#if settings.trainingReminder}

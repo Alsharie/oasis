@@ -1,16 +1,16 @@
-# Blinkwell
+# Oasis
 
-Eye care for long screen days, for Windows 11. Blinkwell sits in the tray and:
+Screen breaks, focus sessions and daily wellness tools for Windows 11. Oasis sits in the tray and:
 
-- **Breaks** – a 20-20-20 break every 20 minutes and a longer break every hour, shown as a calm full-screen overlay on every monitor. Postpone or skip (limited in a row), or hold Esc for an emergency exit. Breaks wait while you're in a full-screen app or on a call, and time away from the keyboard counts as a break. Pause from Overview for 15, 30, 60 or 120 minutes or until 6 AM. Adjust postponement length in Breaks.
+- **Breaks** – a 20-20-20 break every 20 minutes and a longer break every hour, shown as a calm full-screen overlay on every monitor. Postpone or skip (limited in a row), or hold Esc for an emergency exit. Breaks appear over full-screen apps by default. In Breaks, you can turn this off and separately pause during microphone use. For games with exclusive display control, use borderless mode. Pause from Overview for 15, 30, 60 or 120 minutes or until 6 AM. Adjust postponement length in Breaks.
 - **Eye training** – short guided routines in long breaks, and a full session on demand (smooth pursuit, saccades, near–far focus, figure eight, slow blinks, palming), with a daily streak.
-- **Blink reminders** – a soft cue in the corner that never takes focus and lets clicks pass through.
+- **Reminders** – choose blink, water, posture, movement, breathing, training and check-in prompts. Preview each card, set its corner, duration and sound, and adjust quiet hours or spacing. Log a glass, snooze a prompt or start a break directly from a card.
 - **Screen & light** – a warmer, dimmer screen in the evening, fading in and out over 30 minutes.
 - **Workspace checkup** – a six-step setup check (distance, height, glare, room light, font size, airflow) and posture tips in breaks. Progress and items marked “Not yet” are saved locally. Select an item after fixing it to clear it from your list.
 - **Eye health** – a 10-second daily check-in with a 7/30-day trend. Warning signs (sudden vision loss, flashes, a shower of floaters, eye pain, double vision) always show a "see a doctor now" message.
 - **Eye score** – 60 % breaks taken · 20 % training today · 20 % how your eyes feel.
 
-Blinkwell is a comfort and habit tool. It does not diagnose or treat anything; see an eye doctor for regular exams.
+Oasis is a comfort and habit tool. It does not diagnose or treat anything; see an eye doctor for regular exams.
 
 ## Taking a break
 
@@ -26,7 +26,7 @@ Blinkwell is a comfort and habit tool. It does not diagnose or treat anything; s
 - Log one glass at a time or undo a glass. The daily goal is a personal counter. Optional reminders count active time outside focus and stop at the goal.
 - In **Breaks**, set local work days and hours. Overnight shifts belong to their starting day. Matching start and end hours mean the whole selected day. Outside those hours scheduled breaks freeze. Windows microphone and presentation status are used for interruption detection, with no calendar access.
 - Optional adaptation shortens the short-break interval for tired eyes or ratings 1–2, and shortens enabled blink intervals for dryness. Each change is five minutes with a five-minute floor and lasts only for that local day. Warning signs override adaptation.
-- **Reports** shows seven days of active time, break completion, water and focus. Active time is an estimate from input recency while Blinkwell is running. It excludes breaks and idle periods after two minutes. Turn this counter off in Reports. Prior days without records cannot be reconstructed.
+- **Reports** shows seven days of active time, break completion, water and focus. Active time is an estimate from input recency while Oasis is running. It excludes breaks and idle periods after two minutes. Turn this counter off in Reports. Prior days without records cannot be reconstructed.
 - **Appearance** offers Lake, Aurora and Rain, a minimal timer, themes, sound levels, locally synthesized waves and rain, and WAV/MP3 chimes up to two seconds and 512 KB. WebView2 may require a click to enable sound. Relax and Stretch guides are available alongside Rest, Breathe and Blink. The movement prompts draw on [CCOHS workstation stretches](https://www.ccohs.ca/oshanswers/ergonomics/office/stretching.html).
 - In the main window, Alt+1, Alt+2 and Alt+3 open Overview, Focus & water and Reports. Alt+W logs a glass.
 
@@ -34,7 +34,7 @@ Blinkwell is a comfort and habit tool. It does not diagnose or treat anything; s
 
 Everything stays on this computer. There is no account, no network calls and no telemetry. You can export your history as CSV or delete it all from **General**.
 
-Data lives in `%APPDATA%\com.blinkwell.app\`:
+Oasis keeps the original Blinkwell application identifier so existing settings and history stay available. Data lives in `%APPDATA%\com.blinkwell.app\`:
 
 | File | What |
 |---|---|
@@ -63,7 +63,7 @@ Debug builds never register themselves to start with Windows.
 pnpm tauri build
 ```
 
-Produces `src-tauri/target/release/bundle/nsis/Blinkwell_0.1.0_x64-setup.exe`, a per-user installer (no admin rights needed).
+Produces `src-tauri/target/release/bundle/nsis/Oasis_0.1.0_x64-setup.exe`, a per-user installer (no admin rights needed).
 
 ## Stack
 

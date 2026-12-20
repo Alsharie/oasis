@@ -4,6 +4,8 @@
   import { debounce } from '$lib/debounce';
   import type { Preferences, Wellness, Settings, Snapshot, TodayStats } from '$lib/types';
   import Sidebar, { type Page } from './Sidebar.svelte';
+  import Reminders from './pages/Reminders.svelte';
+  import { listen } from '@tauri-apps/api/event';
   import Focus from './pages/Focus.svelte';
   import Reports from './pages/Reports.svelte';
   import Breaks from './pages/Breaks.svelte';
@@ -118,6 +120,10 @@
       await refreshToday();
       unlisten.push(await onSnapshot((s) => (snap = s)));
       unlisten.push(await onTodayChanged(refreshToday));
+      unlisten.push(await listen<Page>('oasis://navigate',e => {
+        document.querySelector<HTMLDialogElement>('dialog[open]')?.close();
+        select(e.payload);
+      }));
       unlisten.push(await onWellness(data => live = data));
     })().catch(() => { startupError = true; });
     // Also catch midnight rolling over.
@@ -138,8 +144,8 @@
       {#if loadError}<p role="alert">Couldn’t load today’s history. <button class="action" onclick={refreshToday}>Retry</button></p>{/if}
       {#if failed}<p role="alert">Settings couldn’t be saved. <button class="action" onclick={() => update({})}>Retry</button></p>{/if}
       {#if startupError}
-        <h2>Couldn’t connect to Blinkwell</h2>
-        <p>Open Blinkwell from the Windows app or retry the connection.</p>
+        <h2>Couldn’t connect to Oasis</h2>
+        <p>Open Oasis from the Windows app or retry the connection.</p>
         <button class="action primary" onclick={() => location.reload()}>Retry</button>
       {:else if page === 'overview'}
         <Overview {live} {water} openFocus={() => select('focus')} {settings} {snap} {today} {checkin} {date} />
@@ -147,6 +153,8 @@
         <Focus prefs={settings.wellness} {change} {live} {water} {run}/>
       {:else if settings && page === 'reports'}
         <Reports {date} tracking={settings.wellness.tracking} change={tracking => change({tracking})}/>
+      {:else if settings && page === 'reminders'}
+        <Reminders {settings} {live} {snap} {update}/>
       {:else if settings && page === 'breaks'}
         <Breaks {settings} {update} {change} {live}/>
       {:else if settings && page === 'training'}
@@ -166,7 +174,7 @@
       {/if}
     </div>
     {#if feedback}<div class="toast" role="status">{feedback}</div>{/if}
-    <footer>Blinkwell gives general guidance and is not a medical device.</footer>
+    <footer>Oasis gives general guidance and is not a medical device.</footer>
   </main>
 </div>
 

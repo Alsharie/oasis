@@ -1,10 +1,10 @@
 <script module lang="ts">
-  import { LayoutGrid, ChartColumn, Goal, Timer, ScanEye, Droplet, Moon, Monitor, HeartPulse, Palette, Settings, Eye } from '@lucide/svelte';
+  import { Bell, LayoutGrid, ChartColumn, Goal, Timer, ScanEye, Droplet, Moon, Monitor, HeartPulse, Palette, Settings } from '@lucide/svelte';
   import type { Snapshot } from '$lib/types';
   import { formatClock } from '$lib/format';
   const items = [
     ['overview', LayoutGrid, 'Overview'], ['focus', Goal, 'Focus & water'],
-    ['reports', ChartColumn, 'Reports'], ['breaks', Timer, 'Breaks'],
+    ['reports', ChartColumn, 'Reports'], ['reminders', Bell, 'Reminders'], ['breaks', Timer, 'Breaks'],
     ['training', ScanEye, 'Eye training'], ['dryeye', Droplet, 'Dry eye'],
     ['screen', Moon, 'Screen & light'], ['workspace', Monitor, 'Workspace'],
     ['health', HeartPulse, 'Eye health'], ['appearance', Palette, 'Appearance'],
@@ -18,7 +18,7 @@
 </script>
 
 <nav aria-label="Main">
-  <div class="brand"><Eye size={29} strokeWidth={2.4}/> Blinkwell</div>
+  <div class="brand"><img src="/oasis.svg" width="34" height="34" alt=""/> Oasis</div>
   {#each items as [id, Icon, label] (id)}
     {#if id === 'appearance'}<hr/>{/if}
     <button aria-keyshortcuts={id === 'focus' ? 'Alt+2' : id === 'overview' ? 'Alt+1' : id === 'reports' ? 'Alt+3' : undefined} aria-current={page === id ? 'page' : undefined} onclick={() => onselect(id)}>
@@ -38,11 +38,11 @@
 </nav>
 
 <style>
-  nav { width: clamp(176px, 21vw, 218px); flex-shrink: 0; background: var(--bg-deep); border-right: 1px solid var(--line); padding: 0 12px 14px; display: flex; flex-direction: column; gap: 4px; overflow: auto; }
+  nav { width: clamp(176px, 21vw, 218px); flex-shrink: 0; background: var(--bg-deep); border-right: 1px solid var(--line); padding: 0 12px 14px; display: flex; flex-direction: column; gap: 3px; overflow: auto; }
   .brand, button { display: flex; gap: 12px; align-items: center; }
-  .brand { font-weight: 650; font-size: 20px; letter-spacing: -.7px; padding: 18px 10px; gap: 8px; }
-  .brand :global(svg) { color: var(--accent); }
-  button { background: none; padding: clamp(6px, calc(4vh - 16px), 11px) 12px; border-radius: 10px; color: var(--muted); font-weight: 500; }
+  .brand { font-weight: 650; font-size: 22px; letter-spacing: -.6px; padding: 18px 10px; gap: 8px; }
+
+  button { background: none; padding: clamp(6px, calc(4vh - 18px), 11px) 12px; border-radius: 10px; color: var(--muted); font-weight: 500; }
   button:hover { background: var(--card); color: var(--text); }
   button[aria-current] { background: #193a40; color: var(--accent-hi); font-weight: 600; }
   hr { width: 88%; border: none; border-top: 1px solid var(--line); margin: 10px auto; }
@@ -50,5 +50,5 @@
   b { margin-left: auto; color: var(--text); font-variant-numeric: tabular-nums; }
   i { width: 7px; height: 7px; background: var(--accent); border-radius: 50%; }
   i.idle { background: #ffbf83; }
-  @media(max-height:570px) { button { padding-block: 5px; } .brand { padding-block: 10px; } }
+  @media(max-height:570px) { button { padding-block: 4px; } .brand { padding-block: 10px; } }
 </style>

@@ -11,7 +11,7 @@
 <div class="cards">
   <Card label="Blink reminders">
     <div class="row">
-      <div>Blink reminders<div class="sub">A soft cue in the corner — it never takes focus and clicks pass through it</div></div>
+      <div>Blink reminders<div class="sub">A small card with Done and Snooze actions. Customize it in Reminders.</div></div>
       <Toggle label="Blink reminders" checked={settings.blinkReminders} onchange={(v) => update({ blinkReminders: v })} />
     </div>
     {#if settings.blinkReminders}

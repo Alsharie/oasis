@@ -4,8 +4,8 @@
 pub trait SystemProbe: Send + Sync {
     /// Seconds since the last keyboard/mouse input.
     fn idle_secs(&self) -> u64;
-    /// True while a full-screen app, presentation or call (microphone in use) is active.
-    fn suppressed(&self) -> bool;
+    fn fullscreen(&self) -> bool;
+    fn microphone(&self) -> bool;
 }
 
 pub struct WindowsProbe;
@@ -35,9 +35,27 @@ mod imp {
     }
 
     pub fn fullscreen() -> bool {
-        match unsafe { SHQueryUserNotificationState() } {
-            Ok(s) => s == QUNS_BUSY || s == QUNS_RUNNING_D3D_FULL_SCREEN || s == QUNS_PRESENTATION_MODE,
-            Err(_) => false,
+        use windows::Win32::Foundation::RECT;
+        use windows::Win32::Graphics::Gdi::{GetMonitorInfoW, MonitorFromWindow, MONITORINFO, MONITOR_DEFAULTTONEAREST};
+        use windows::Win32::UI::WindowsAndMessaging::{GetForegroundWindow, GetWindowRect, GetDesktopWindow, GetShellWindow};
+        if let Ok(s) = unsafe { SHQueryUserNotificationState() } {
+            if s == QUNS_BUSY || s == QUNS_RUNNING_D3D_FULL_SCREEN || s == QUNS_PRESENTATION_MODE {
+                return true;
+            }
+        }
+        // Some borderless players do not set the shell's presentation state.
+        unsafe {
+            let w = GetForegroundWindow();
+            if w.is_invalid() || w == GetDesktopWindow() || w == GetShellWindow() { return false; }
+            let mut rect = RECT::default();
+            let mut info = MONITORINFO { cbSize: size_of::<MONITORINFO>() as u32, ..Default::default() };
+            let monitor = MonitorFromWindow(w, MONITOR_DEFAULTTONEAREST);
+            if GetWindowRect(w, &mut rect).is_err() || !GetMonitorInfoW(monitor, &mut info).as_bool() {
+                return false;
+            }
+            let screen = info.rcMonitor;
+            rect.left <= screen.left && rect.right >= screen.right &&
+                rect.top <= screen.top && rect.bottom >= screen.bottom
         }
     }
 
@@ -96,9 +114,8 @@ impl SystemProbe for WindowsProbe {
     fn idle_secs(&self) -> u64 {
         imp::idle_secs()
     }
-    fn suppressed(&self) -> bool {
-        imp::fullscreen() || imp::mic_in_use()
-    }
+    fn fullscreen(&self) -> bool { imp::fullscreen() }
+    fn microphone(&self) -> bool { imp::mic_in_use() }
 }
 
 #[cfg(not(windows))]
@@ -106,9 +123,8 @@ impl SystemProbe for WindowsProbe {
     fn idle_secs(&self) -> u64 {
         0
     }
-    fn suppressed(&self) -> bool {
-        false
-    }
+    fn fullscreen(&self) -> bool { false }
+    fn microphone(&self) -> bool { false }
 }
 
 #[cfg(test)]
@@ -120,7 +136,7 @@ mod tests {
     fn probe_reads_without_panicking() {
         let p = WindowsProbe;
         let idle = p.idle_secs();
-        let _ = p.suppressed();
+        let _ = (p.fullscreen(), p.microphone());
         assert!(idle < 60 * 60 * 24 * 365);
     }
 }

@@ -17,7 +17,7 @@ export const SYMPTOMS = [
 export const SCORES = ['Very sore', 'Strained', 'Okay', 'Good', 'Great'] as const;
 
 export const DOCTOR_TITLE = 'Please see an eye doctor or urgent care now';
-export const DOCTOR_BODY = "These symptoms can be signs of a problem that needs a doctor today. Blinkwell can't assess them.";
+export const DOCTOR_BODY = "These symptoms can be signs of a problem that needs a doctor today. Oasis can't assess them.";
 
 /** Mean of the days that have a score, rounded to one decimal; null if none. */
 export function average(series: (number | null)[]): number | null {
