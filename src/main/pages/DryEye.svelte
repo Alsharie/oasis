@@ -15,7 +15,7 @@
       <Toggle label="Blink reminders" checked={settings.blinkReminders} onchange={(v) => update({ blinkReminders: v })} />
     </div>
     {#if settings.blinkReminders}
-      <div class="row"><span>Every</span><Slider value={settings.blinkEveryMin} min={5} max={30} step={1} unit="min" onchange={(v) => update({ blinkEveryMin: v })} /></div>
+      <div class="row"><span>Every</span><Slider label="blink every" value={settings.blinkEveryMin} min={5} max={30} step={1} unit="min" onchange={(v) => update({ blinkEveryMin: v })} /></div>
     {/if}
   </Card>
   <Card label="Tips">

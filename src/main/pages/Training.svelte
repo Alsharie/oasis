@@ -27,7 +27,7 @@
       <Toggle label="Daily training reminder" checked={settings.trainingReminder} onchange={(v) => update({ trainingReminder: v })} />
     </div>
     {#if settings.trainingReminder}
-      <div class="row"><span>Remind me at</span><Slider value={settings.trainingReminderHour} min={8} max={22} step={1} unit=":00" onchange={(v) => update({ trainingReminderHour: v })} /></div>
+      <div class="row"><span>Remind me at</span><Slider label="training reminder hour" value={settings.trainingReminderHour} min={8} max={22} step={1} unit=":00" onchange={(v) => update({ trainingReminderHour: v })} /></div>
     {/if}
     <div class="row">
       <div>Difficulty<div class="sub">Auto gets a little longer as your streak grows</div></div>

@@ -35,10 +35,10 @@
       <Toggle label="Evening warmth" checked={settings.screenWarmth} onchange={(v) => update({ screenWarmth: v })} />
     </div>
     {#if settings.screenWarmth}
-      <div class="row"><span>Evening starts</span><Slider value={settings.eveningHour} min={16} max={23} step={1} unit=":00" onchange={(v) => update({ eveningHour: v })} /></div>
-      <div class="row"><span>Morning</span><Slider value={settings.morningHour} min={4} max={11} step={1} unit=":00" onchange={(v) => update({ morningHour: v })} /></div>
-      <div class="row"><span>Evening colour</span><Slider value={settings.eveningKelvin} min={3400} max={6500} step={100} unit="K" onchange={(v) => update({ eveningKelvin: v })} /></div>
-      <div class="row"><span>Evening brightness</span><Slider value={settings.eveningBrightness} min={70} max={100} step={5} unit="%" onchange={(v) => update({ eveningBrightness: v })} /></div>
+      <div class="row"><span>Evening starts</span><Slider label="evening hour" value={settings.eveningHour} min={16} max={23} step={1} unit=":00" onchange={(v) => update({ eveningHour: v })} /></div>
+      <div class="row"><span>Morning</span><Slider label="morning hour" value={settings.morningHour} min={4} max={11} step={1} unit=":00" onchange={(v) => update({ morningHour: v })} /></div>
+      <div class="row"><span>Evening colour</span><Slider label="evening kelvin" value={settings.eveningKelvin} min={3400} max={6500} step={100} unit="K" onchange={(v) => update({ eveningKelvin: v })} /></div>
+      <div class="row"><span>Evening brightness</span><Slider label="evening brightness" value={settings.eveningBrightness} min={70} max={100} step={5} unit="%" onchange={(v) => update({ eveningBrightness: v })} /></div>
       <div class="row">
         <span>Preview</span>
         <div class="preview"><div class="sw day">Day</div><div class="sw" style="background: {swatch}">Evening</div></div>

@@ -187,7 +187,19 @@
     width: min(1100px, 90vw);
     height: 58vh;
   }
+  main:has(.checkin) {
+    padding: 16px 0 68px;
+    gap: 8px;
+  }
+  main:has(.checkin) :is(.clock, .acts, .dot) { margin: 0; }
+  main:has(.checkin) .esc { bottom: 18px; }
+  @media (max-height: 740px) {
+    main:has(.checkin) .dot { display: none; }
+    main:has(.checkin) .clock { font-size: 36px; }
+    main:has(.checkin) h1 { font-size: 22px; }
+  }
   .checkin {
+    overflow-y: auto;
     width: min(560px, 90vw);
     background: #0f172acc;
     border-radius: 14px;

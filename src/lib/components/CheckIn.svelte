@@ -7,8 +7,19 @@
 
   let score = $state<number | null>(null);
   let picked = $state<string[]>([]);
-  let result = $state<'ok' | 'doctor' | 'error' | null>(null);
+  let result = $state<'ok' | 'doctor' | null>(null);
+  let failed = $state(false);
   let busy = $state(false);
+
+  let form = $state<HTMLDivElement>();
+  function rate(value: number) {
+    if (score === null) form?.scrollIntoView({ block: 'nearest' });
+    score = value;
+  }
+
+  function reveal(node: HTMLElement) {
+    node.scrollIntoView({ block: 'nearest' });
+  }
 
   function toggle(id: string) {
     picked = picked.includes(id) ? picked.filter((p) => p !== id) : [...picked, id];
@@ -20,6 +31,7 @@
     // The doctor message comes from the answers themselves, before and whatever the save does.
     const red = hasWarning;
     if (red) result = 'doctor';
+    failed = false;
     busy = true;
     try {
       // A warning sign alone is enough to submit — never block the doctor message on a missing score.
@@ -27,7 +39,7 @@
       if (!red) result = 'ok';
       ondone?.(red);
     } catch {
-      if (!red) result = 'error';
+      failed = true;
     } finally {
       busy = false;
     }
@@ -36,17 +48,21 @@
 
 {#if result === 'doctor'}
   <DoctorNotice />
-{:else if result === 'error'}
-  <p class="thanks">Couldn't save your check-in — please try again later.</p>
+  {#if failed}<button class="submit" disabled={busy} onclick={submit}>Retry saving check-in</button>{/if}
 {:else if result === 'ok'}
   <p class="thanks">Thanks — saved for today.</p>
 {:else}
-  <div class="form" class:compact>
-    <p class="q">How do your eyes feel?</p>
+  <div class="form" class:compact bind:this={form}>
+    <div class="question"><p class="q">How do your eyes feel?</p>{#if compact}<span>Daily check-in</span>{/if}</div>
     <div class="scores">
       {#each SCORES as label, i (label)}
-        <button class:on={score === i + 1} onclick={() => (score = i + 1)}>
-          <b>{i + 1}</b><span>{label}</span>
+        <button disabled={busy} aria-pressed={score === i + 1} class:on={score === i + 1} onclick={() => rate(i + 1)}>
+          <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" aria-hidden="true">
+            <circle cx="12" cy="12" r="10"/>
+            <path d={i === 4 ? 'M7 10q1.5-3 3 0m4 0q1.5-3 3 0' : 'M8.5 9v1m7-1v1'}/>
+            <path d={`M8 ${16-i*.75} q4 ${(i-2)*2} 8 0`}/>
+          </svg>
+          <span>{i + 1} · {label}</span>
         </button>
       {/each}
     </div>
@@ -54,7 +70,7 @@
       <span class="lbl">Anything else? (optional)</span>
       <div class="chips">
         {#each SYMPTOMS as s (s.id)}
-          <button class:on={picked.includes(s.id)} onclick={() => toggle(s.id)}>{s.label}</button>
+          <button disabled={busy} aria-pressed={picked.includes(s.id)} class:on={picked.includes(s.id)} onclick={() => toggle(s.id)}>{s.label}</button>
         {/each}
       </div>
     </div>
@@ -62,11 +78,13 @@
       <span class="lbl">Warning signs</span>
       <div class="chips warn">
         {#each WARNING_SIGNS as s (s.id)}
-          <button class:on={picked.includes(s.id)} onclick={() => toggle(s.id)}>{s.label}</button>
+          <button disabled={busy} aria-pressed={picked.includes(s.id)} class:on={picked.includes(s.id)} onclick={() => toggle(s.id)}>{s.label}</button>
         {/each}
       </div>
     </div>
-    <button class="submit" disabled={busy || (score === null && !hasWarning)} onclick={submit}>Save</button>
+    {#if hasWarning}<div use:reveal><DoctorNotice /></div>{/if}
+    {#if failed}<p role="alert">Couldn’t save your check-in. Try again.</p>{/if}
+    <button class="submit" disabled={busy || (score === null && !hasWarning)} onclick={submit}>{busy ? 'Saving…' : 'Save check-in'}</button>
   </div>
 {/if}
 
@@ -96,18 +114,20 @@
     gap: 2px;
     color: var(--muted);
   }
-  .scores b {
-    font-size: 18px;
-    color: var(--text);
-  }
-  .scores span {
-    font-size: 10.5px;
-  }
+  .question { display: flex; align-items: center; justify-content: space-between; color: var(--dim); font-size: 12px; }
+  .q { color: var(--text); }
+  .scores span { font-size: 12px; }
+  .scores button { gap: 5px; background: #242e44; }
+  .scores button:nth-child(1) svg { color: #ffa2a6; }
+  .scores button:nth-child(2) svg { color: #ffb885; }
+  .scores button:nth-child(3) svg { color: #edd18a; }
+  .scores button:nth-child(4) svg { color: #91d9d5; }
+  .scores button:nth-child(5) svg { color: #6ee7b7; }
   .scores button.on {
     background: var(--accent);
     color: var(--accent-ink);
   }
-  .scores button.on b {
+  .scores button.on svg {
     color: var(--accent-ink);
   }
   .group {
@@ -116,10 +136,8 @@
     gap: 6px;
   }
   .lbl {
-    font-size: 10.5px;
-    text-transform: uppercase;
-    letter-spacing: 0.07em;
-    color: var(--dim);
+    font-size: 12px;
+    color: var(--muted);
   }
   .chips {
     display: flex;

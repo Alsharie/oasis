@@ -1,10 +1,10 @@
 <script lang="ts">
-  import { untrack } from 'svelte';
+  import { Check, ArrowLeft, ArrowRight, Circle, ListChecks } from '@lucide/svelte';
   import Card from '$lib/components/Card.svelte';
   import Toggle from '$lib/components/Toggle.svelte';
   import type { Settings } from '$lib/types';
 
-  let { settings, update }: { settings: Settings; update: (p: Partial<Settings>) => void } = $props();
+  let { settings, update, overview }: { overview: () => void; settings: Settings; update: (p: Partial<Settings>) => void } = $props();
 
   const STEPS = [
     { title: 'Screen at arm’s length', why: 'About 50–70 cm away. Closer than that keeps your focusing muscle working hard all day.' },
@@ -15,128 +15,88 @@
     { title: 'No fan or air-conditioning blowing at your face', why: 'Moving air dries your eyes quickly, especially when you blink less.' },
   ];
 
-  let i = $state(0);
-  let notYet = $state<number[]>([]);
-  // Start the checkup only if it was never finished (read once, on open).
-  let running = $state(untrack(() => !settings.workspaceDone));
-
+  const i = $derived(settings.workspaceStep);
+  const pending = $derived(settings.workspacePending);
   function answer(done: boolean) {
-    if (!done && !notYet.includes(i)) notYet = [...notYet, i];
-    if (done) notYet = notYet.filter((n) => n !== i);
-    if (i < STEPS.length - 1) {
-      i++;
-    } else {
-      running = false;
-      update({ workspaceDone: true });
-    }
-  }
-
-  function restart() {
-    i = 0;
-    notYet = [];
-    running = true;
+    const rest = pending.filter(n => n !== i);
+    const last = i === STEPS.length - 1;
+    update({
+      workspacePending: done ? rest : [...rest, i],
+      workspaceStep: last ? 0 : i + 1,
+      workspaceDone: last
+    });
   }
 </script>
 
-<h2>Workspace</h2>
-<div class="cards">
-  {#if running}
-    <Card label={`Workspace checkup · ${i + 1} of ${STEPS.length}`}>
-      <div class="dots">{#each STEPS as _, n (n)}<i class:on={n === i} class:done={n < i}></i>{/each}</div>
-      <h3>{STEPS[i].title}</h3>
-      <p class="why">{STEPS[i].why}</p>
-      <div class="acts">
-        <button class="primary" onclick={() => answer(true)}>Done</button>
-        <button onclick={() => answer(false)}>Not yet</button>
+<header>
+  <h2>Workspace</h2>
+  <button class="link" onclick={overview}>{settings.workspaceDone ? 'Go to overview' : 'Continue later'} <ArrowRight size={16}/></button>
+</header>
+{#if !settings.workspaceDone}
+  <section class="setup">
+    <div class="caption"><ListChecks size={18}/> Workspace checkup <span>{i + 1} of {STEPS.length}</span></div>
+    <div class="steps">{#each STEPS as _, n (n)}<i class:on={n <= i}></i>{/each}</div>
+    <div class="detail">
+      <div aria-live="polite">
+        <h3>{STEPS[i].title}</h3>
+        <p>{STEPS[i].why}</p>
       </div>
-    </Card>
-  {:else}
-    <Card label="Workspace checkup">
-      {#if notYet.length}
-        <p>Still to fix:</p>
-        <div class="chips">{#each notYet as n (n)}<span>{STEPS[n].title}</span>{/each}</div>
-      {:else}
-        <p class="good">Your setup looks good. Run the checkup again whenever you move desks.</p>
-      {/if}
-      <button class="primary self" onclick={restart}>Run the checkup again</button>
-    </Card>
-  {/if}
-  <Card label="Posture">
-    <div class="row">
-      <div>Posture tips in breaks<div class="sub">Every third short break adds a one-line reminder</div></div>
-      <Toggle label="Posture tips" checked={settings.postureNudges} onchange={(v) => update({ postureNudges: v })} />
+      <div class="desk" aria-hidden="true">
+        <div class="monitor"></div>
+        <div class="cup"></div>
+      </div>
     </div>
-  </Card>
-</div>
+    <div class="actions">
+      <button class="action primary" onclick={() => answer(true)}><Check size={16}/>Done</button>
+      <button class="action" onclick={() => answer(false)}>Not yet</button>
+      {#if i > 0}<button class="link" onclick={() => update({ workspaceStep: i - 1 })}><ArrowLeft size={15}/>Back</button>{/if}
+    </div>
+  </section>
+{:else}
+  <section class="setup">
+    <div class="caption"><ListChecks size={18}/> Checkup complete</div>
+    {#if pending.length}
+      <h3>Still to fix</h3>
+      <p>Select an item when you’ve fixed it.</p>
+      {#each pending as n (n)}
+        <button class="link task" onclick={() => update({ workspacePending: pending.filter(x => x !== n) })}>
+          <Circle size={16}/>{STEPS[n].title}
+        </button>
+      {/each}
+    {:else}
+      <h3>Your setup looks good</h3>
+      <p>Run the checkup again whenever you move desks.</p>
+    {/if}
+    <button class="action" onclick={() => update({ workspaceDone: false, workspaceStep: 0 })}>Run checkup again</button>
+  </section>
+{/if}
+<Card label="Posture">
+  <div class="row">
+    <div>Posture tips in breaks<div class="sub">Every third short break adds a one-line reminder</div></div>
+    <Toggle label="Posture tips" checked={settings.postureNudges} onchange={(v) => update({ postureNudges: v })} />
+  </div>
+</Card>
 
 <style>
-  h2 {
-    margin: 0 0 18px;
-    font-size: 18px;
-    font-weight: 600;
-  }
-  h3 {
-    margin: 0;
-    font-size: 17px;
-    font-weight: 600;
-  }
-  .cards {
-    display: flex;
-    flex-direction: column;
-    gap: 12px;
-  }
-  .why,
-  p {
-    margin: 0;
-    color: var(--muted);
-  }
-  .good {
-    color: var(--accent-hi);
-  }
-  .dots {
-    display: flex;
-    gap: 6px;
-  }
-  .dots i {
-    width: 28px;
-    height: 4px;
-    border-radius: 4px;
-    background: #334155;
-  }
-  .dots i.done {
-    background: #2dd4bf88;
-  }
-  .dots i.on {
-    background: var(--accent);
-  }
-  .acts {
-    display: flex;
-    gap: 10px;
-  }
-  .acts button,
-  .self {
-    padding: 9px 18px;
-    border-radius: 9px;
-    background: var(--bg);
-  }
-  .primary {
-    background: var(--accent) !important;
-    color: var(--accent-ink);
-    font-weight: 600;
-  }
-  .self {
-    align-self: flex-start;
-  }
-  .chips {
-    display: flex;
-    flex-wrap: wrap;
-    gap: 6px;
-  }
-  .chips span {
-    background: #7c2d1240;
-    color: #fdba74;
-    padding: 4px 10px;
-    border-radius: 999px;
-    font-size: 12px;
-  }
+  header, .actions, .caption, .link, .detail { display: flex; align-items: center; gap: 10px; }
+  header, .detail { justify-content: space-between; margin-bottom: 18px; }
+  h2, p { margin: 0; }
+  .setup { background: linear-gradient(115deg,#1c263b,#242842); border: 1px solid #353e5d; padding: 24px; border-radius: 18px; margin-bottom: 16px; }
+  .caption { color: var(--accent-hi); font-weight: 600; }
+  span, .actions .link { margin-left: auto; }
+  .steps { display: flex; gap: 6px; margin: 16px 0 8px; }
+  i { height: 4px; border-radius: 5px; flex: 1; background: #414b67; }
+  .on { background: var(--accent); }
+  h3 { margin: 18px 0 10px; font-size: 21px; letter-spacing: -.4px; line-height: 1.25; }
+  p { color: var(--muted); line-height: 1.55; margin-bottom: 16px; max-width: 45ch; }
+  .link { background: none; color: var(--muted); padding: 7px 0; font-size: 13px; }
+  .task { text-align: left; color: var(--text); }
+  .task:hover { color: var(--accent); }
+  .task + .action { margin-top: 16px; }
+  .desk { flex: 0 0 36%; position: relative; border-bottom: 4px solid #707cb0; border-radius: 3px; margin: 25px 0; }
+  .monitor { position: relative; margin: auto auto 26px; width: 76%; aspect-ratio: 1.6; background: url(/dusk.svg) right center / cover; border: 6px solid #10162b; border-radius: 8px; box-shadow: 0 0 0 2px #606797, 0 0 45px #8286f738; }
+  .monitor::before,.monitor::after,.cup::after { content:''; position: absolute; left: 42%; width: 16%; height: 22px; bottom: -30px; background: #606797; }
+  .monitor::after { left: 30%; width: 40%; bottom: -32px; height: 5px; border-radius: 4px; background: #9eaada; }
+  .cup { position: absolute; bottom: 0; right: 3%; width: 26px; height: 26px; border-radius: 2px 2px 7px 7px; background: #70d5c6; }
+  .cup::after { left: 80%; bottom: 5px; background: none; border: 4px solid #70d5c6; width: 10px; height: 10px; border-radius: 50%; }
 </style>

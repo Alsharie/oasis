@@ -8,7 +8,7 @@
 
 <div class="seg">
   {#each options as o (o.label)}
-    <button class:on={o.value === value} onclick={() => onchange(o.value)}>{o.label}</button>
+    <button aria-pressed={o.value === value} class:on={o.value === value} onclick={() => onchange(o.value)}>{o.label}</button>
   {/each}
 </div>
 

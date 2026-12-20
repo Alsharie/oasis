@@ -1,6 +1,6 @@
 <script lang="ts">
   import { onMount } from 'svelte';
-  import { getSettings, getSnapshot, getToday, onSnapshot, onTodayChanged, saveSettings } from '$lib/api';
+  import { type Checkin, getCheckinToday, getSettings, getSnapshot, getToday, onSnapshot, onTodayChanged, saveSettings } from '$lib/api';
   import { debounce } from '$lib/debounce';
   import type { Settings, Snapshot, TodayStats } from '$lib/types';
   import Sidebar, { type Page } from './Sidebar.svelte';
@@ -20,19 +20,47 @@
   let settings = $state<Settings | null>(null);
   let today = $state<TodayStats | null>(null);
 
-  const save = debounce(async (s: Settings) => {
-    settings = await saveSettings(s);
+  let content: HTMLDivElement;
+  let failed = $state(false);
+  let startupError = $state(false);
+  let revision = 0;
+  let writes = Promise.resolve();
+  const save = debounce((s: Settings, version: number) => {
+    writes = writes.then(async () => {
+      if (version !== revision) return;
+      try {
+        const saved = await saveSettings(s);
+        if (version === revision) settings = saved;
+      } catch {
+        if (version === revision) failed = true;
+      }
+    });
   }, 300);
 
   function update(patch: Partial<Settings>) {
     if (!settings) return;
     settings = { ...settings, ...patch };
     applyReduceMotion(settings.reduceMotion);
-    save($state.snapshot(settings));
+    failed = false;
+    save($state.snapshot(settings), ++revision);
   }
 
+  let date = $state(new Date());
+  let checkin = $state<Checkin | null | undefined>();
+  let request = 0;
+  let loadError = $state(false);
   async function refreshToday() {
-    today = await getToday();
+    const id = ++request;
+    try {
+      const [stats, entry] = await Promise.all([getToday(), getCheckinToday()]);
+      if (id !== request) return;
+      today = stats;
+      date = new Date();
+      checkin = entry;
+      loadError = false;
+    } catch {
+      if (id === request) loadError = true;
+    }
   }
 
   onMount(() => {
@@ -44,7 +72,7 @@
       await refreshToday();
       unlisten.push(await onSnapshot((s) => (snap = s)));
       unlisten.push(await onTodayChanged(refreshToday));
-    })();
+    })().catch(() => { startupError = true; });
     // Also catch midnight rolling over.
     const midnight = setInterval(refreshToday, 60_000);
     return () => {
@@ -55,11 +83,17 @@
 </script>
 
 <div class="shell">
-  <Sidebar {page} onselect={(p) => (page = p)} />
+  <Sidebar {page} {snap} onselect={(p) => { page = p; content.scrollTop = 0; }} />
   <main>
-    <div class="content">
-      {#if page === 'overview'}
-        <Overview {snap} {today} />
+    <div class="content" bind:this={content}>
+      {#if loadError}<p role="alert">Couldn’t load today’s history. <button class="action" onclick={refreshToday}>Retry</button></p>{/if}
+      {#if failed}<p role="alert">Settings couldn’t be saved. <button class="action" onclick={() => update({})}>Retry</button></p>{/if}
+      {#if startupError}
+        <h2>Couldn’t connect to Blinkwell</h2>
+        <p>Open Blinkwell from the Windows app or retry the connection.</p>
+        <button class="action primary" onclick={() => location.reload()}>Retry</button>
+      {:else if page === 'overview'}
+        <Overview {snap} {today} {checkin} {date} />
       {:else if settings && page === 'breaks'}
         <Breaks {settings} {update} />
       {:else if settings && page === 'training'}
@@ -69,13 +103,13 @@
       {:else if settings && page === 'screen'}
         <Screen {settings} {update} />
       {:else if settings && page === 'workspace'}
-        <Workspace {settings} {update} />
+        <Workspace {settings} {update} overview={() => (page = "overview")} />
       {:else if page === 'health'}
-        <EyeHealth />
+        <EyeHealth today={checkin} {date} />
       {:else if settings && page === 'appearance'}
         <Appearance {settings} {update} />
       {:else if settings && page === 'general'}
-        <General {settings} {update} onreset={(s) => { settings = s; applyReduceMotion(s.reduceMotion); refreshToday(); }} />
+        <General {settings} {update} onreset={(s) => { revision++; failed = false; settings = s; applyReduceMotion(s.reduceMotion); refreshToday(); }} />
       {/if}
     </div>
     <footer>Blinkwell gives general guidance and is not a medical device.</footer>
@@ -95,11 +129,15 @@
   }
   .content {
     flex: 1;
-    padding: 24px 28px;
+    width: 100%;
+    max-width: 980px;
+    margin-inline: auto;
+    padding: 22px clamp(18px, 3vw, 36px);
     overflow-y: auto;
   }
   footer {
-    padding: 10px 28px;
+    text-align: center;
+    padding: 9px;
     border-top: 1px solid var(--line);
     color: var(--dim);
     font-size: 11px;

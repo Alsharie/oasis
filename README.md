@@ -2,11 +2,11 @@
 
 Eye care for long screen days, for Windows 11. Blinkwell sits in the tray and:
 
-- **Breaks** – a 20-20-20 break every 20 minutes and a longer break every hour, shown as a calm full-screen overlay on every monitor. Postpone or skip (limited per day), or hold Esc for an emergency exit. Breaks wait while you're in a full-screen app or on a call, and time away from the keyboard counts as a break.
+- **Breaks** – a 20-20-20 break every 20 minutes and a longer break every hour, shown as a calm full-screen overlay on every monitor. Postpone or skip (limited in a row), or hold Esc for an emergency exit. Breaks wait while you're in a full-screen app or on a call, and time away from the keyboard counts as a break. Pause from Overview for 15, 30, 60 or 120 minutes or until 6 AM. Adjust postponement length in Breaks.
 - **Eye training** – short guided routines in long breaks, and a full session on demand (smooth pursuit, saccades, near–far focus, figure eight, slow blinks, palming), with a daily streak.
 - **Blink reminders** – a soft cue in the corner that never takes focus and lets clicks pass through.
 - **Screen & light** – a warmer, dimmer screen in the evening, fading in and out over 30 minutes.
-- **Workspace checkup** – a six-step setup check (distance, height, glare, room light, font size, airflow) and posture tips in breaks.
+- **Workspace checkup** – a six-step setup check (distance, height, glare, room light, font size, airflow) and posture tips in breaks. Progress and items marked “Not yet” are saved locally. Select an item after fixing it to clear it from your list.
 - **Eye health** – a 10-second daily check-in with a 7/30-day trend. Warning signs (sudden vision loss, flashes, a shower of floaters, eye pain, double vision) always show a "see a doctor now" message.
 - **Eye score** – 60 % breaks taken · 20 % training today · 20 % how your eyes feel.
 

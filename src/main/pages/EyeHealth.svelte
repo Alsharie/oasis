@@ -1,32 +1,29 @@
 <script lang="ts">
-  import { onMount } from 'svelte';
   import Card from '$lib/components/Card.svelte';
   import CheckIn from '$lib/components/CheckIn.svelte';
   import DoctorNotice from '$lib/components/DoctorNotice.svelte';
   import Segmented from '$lib/components/Segmented.svelte';
   import TrendChart from '$lib/components/TrendChart.svelte';
-  import { getCheckinSeries, getCheckinToday, type Checkin } from '$lib/api';
-  import { SCORES, checkinView } from '$lib/checkin';
+  import { getCheckinSeries, type Checkin } from '$lib/api';
+  import { SCORES, SYMPTOMS, checkinView } from '$lib/checkin';
 
-  let today = $state<Checkin | null | undefined>(undefined);
+  let { today, date }: { today: Checkin | null | undefined; date: Date } = $props();
   let days = $state(7);
   let series = $state<(number | null)[]>([]);
 
   const labels = $derived(
     series.map((_, i) => {
-      const d = new Date();
+      const d = new Date(date);
       d.setDate(d.getDate() - (series.length - 1 - i));
       return days <= 7 ? d.toLocaleDateString(undefined, { weekday: 'short' }) : `${d.getDate()}/${d.getMonth() + 1}`;
     }),
   );
 
-  async function load() {
-    [today, series] = await Promise.all([getCheckinToday(), getCheckinSeries(days)]);
-  }
-  onMount(load);
   $effect(() => {
-    days;
-    getCheckinSeries(days).then((s) => (series = s));
+    date;
+    let stale = false;
+    getCheckinSeries(days).then((s) => { if (!stale) series = s; });
+    return () => { stale = true; };
   });
 </script>
 
@@ -38,9 +35,9 @@
     {:else if checkinView(today) === 'doctor'}
       <DoctorNotice />
     {:else if today}
-      <p>You said your eyes feel <b class="score">{today.score} · {SCORES[today.score - 1]}</b>{today.symptoms.length ? ` — ${today.symptoms.join(', ')}` : ''}.</p>
+      <p>You said your eyes feel <b class="score">{today.score} · {SCORES[today.score - 1]}</b>{today.symptoms.length ? ` — ${today.symptoms.map(id => SYMPTOMS.find(s => s.id === id)?.label ?? id).join(', ')}` : ''}.</p>
     {:else}
-      <CheckIn ondone={(red) => !red && setTimeout(load, 1500)} />
+      <CheckIn />
     {/if}
   </Card>
   <Card label="How your eyes have felt">

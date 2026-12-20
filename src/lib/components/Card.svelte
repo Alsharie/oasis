@@ -12,16 +12,16 @@
   .card {
     background: var(--card);
     border-radius: 12px;
-    padding: 14px 16px;
+    padding: 18px 20px;
+    border: 1px solid var(--line);
     display: flex;
     flex-direction: column;
     gap: 14px;
   }
   .label {
-    font-size: 10.5px;
-    text-transform: uppercase;
-    letter-spacing: 0.07em;
-    color: var(--dim);
+    font-size: 15px;
+    font-weight: 600;
+    color: var(--accent-hi);
   }
   .card :global(.row) {
     display: flex;
@@ -31,7 +31,7 @@
   }
   .card :global(.row .sub) {
     color: var(--dim);
-    font-size: 11px;
+    font-size: 12px;
     margin-top: 2px;
   }
 </style>

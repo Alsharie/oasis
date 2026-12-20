@@ -53,24 +53,22 @@ pub fn get_settings(app: AppHandle) -> Settings {
 }
 
 #[tauri::command]
-pub fn save_settings(app: AppHandle, settings: Settings) -> Settings {
+pub fn save_settings(app: AppHandle, settings: Settings) -> Result<Settings, String> {
     let current = st(&app).settings.lock().unwrap().clone();
     apply_settings(&app, settings::keep_backend_fields(settings, &current))
 }
 
 /// Store, persist and apply settings everywhere (engine, autostart, windows).
-fn apply_settings(app: &AppHandle, settings: Settings) -> Settings {
+fn apply_settings(app: &AppHandle, settings: Settings) -> Result<Settings, String> {
     let app = app.clone();
     let s = settings.sanitized();
     let state = st(&app);
-    if let Err(e) = settings::save(&state.settings_path, &s) {
-        eprintln!("settings: {e}");
-    }
+    settings::save(&state.settings_path, &s).map_err(|e| e.to_string())?;
     *state.settings.lock().unwrap() = s.clone();
     state.engine.lock().unwrap().set_config(EngineConfig::from(&s));
     apply_autostart(&app, s.start_with_windows);
     emit_snapshot(&app);
-    s
+    Ok(s)
 }
 
 /// Write all history as CSV to `path` (chosen in the save dialog).
@@ -84,9 +82,9 @@ pub fn export_csv(app: AppHandle, path: String) -> Result<(), String> {
 #[tauri::command]
 pub fn reset_all_data(app: AppHandle) -> Result<Settings, String> {
     st(&app).history.lock().unwrap().clear_all().map_err(|e| e.to_string())?;
-    let s = apply_settings(&app, Settings::default());
     let _ = app.emit(TODAY_EVENT, ());
-    Ok(s)
+    apply_settings(&app, Settings::default())
+        .map_err(|e| format!("History deleted, but settings could not be reset. {e}"))
 }
 
 /// Match Windows autostart to the setting. Skipped in debug builds so a dev

@@ -34,6 +34,8 @@ pub struct Settings {
     pub posture_nudges: bool,
     pub reduce_motion: bool,
     pub workspace_done: bool,
+    pub workspace_pending: Vec<u8>,
+    pub workspace_step: u8,
     /// Set once the "Night Light is also on" toast has been shown.
     pub night_light_warned: bool,
 }
@@ -67,6 +69,8 @@ impl Default for Settings {
             posture_nudges: true,
             reduce_motion: false,
             workspace_done: false,
+            workspace_pending: Vec::new(),
+            workspace_step: 0,
             night_light_warned: false,
         }
     }
@@ -81,7 +85,7 @@ impl Settings {
         self.long_interval_min = self.long_interval_min.clamp(30, 180);
         self.long_duration_min = self.long_duration_min.clamp(1, 15);
         self.postpone_limit = self.postpone_limit.min(3);
-        self.postpone_minutes = self.postpone_minutes.clamp(1, 15);
+        self.postpone_minutes = self.postpone_minutes.clamp(1, self.short_interval_min.min(15));
         self.training_reminder_hour = self.training_reminder_hour.clamp(8, 22);
         self.blink_every_min = self.blink_every_min.clamp(5, 30);
         self.evening_hour = self.evening_hour.clamp(16, 23);
@@ -89,6 +93,10 @@ impl Settings {
         self.evening_kelvin = self.evening_kelvin.clamp(3400, 6500);
         self.evening_brightness = self.evening_brightness.clamp(70, 100);
         self.seen_exercises.dedup();
+        self.workspace_step = self.workspace_step.min(5);
+        self.workspace_pending.retain(|&step| step < 6);
+        self.workspace_pending.sort_unstable();
+        self.workspace_pending.dedup();
         if self.long_interval_min <= self.short_interval_min {
             self.long_interval_min = (self.short_interval_min + 10).min(180);
         }
@@ -206,6 +214,28 @@ mod tests {
             (5, 60, 180, 1)
         );
         assert_eq!((s.postpone_limit, s.postpone_minutes), (3, 1));
+    }
+
+    #[test]
+    fn checkup_progress_survives_reload_and_ignores_unknown_steps() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("settings.json");
+        let s = Settings {
+            workspace_step: 4,
+            workspace_pending: vec![2, 0, 2, 6],
+            ..Default::default()
+        };
+        save(&path, &s).unwrap();
+        let loaded = load(&path);
+        assert_eq!(loaded.workspace_step, 4);
+        assert_eq!(loaded.workspace_pending, vec![0, 2]);
+        assert!(!loaded.workspace_done);
+    }
+
+    #[test]
+    fn postponement_fits_short_interval() {
+        let s = Settings { short_interval_min: 5, postpone_minutes: 15, ..Default::default() };
+        assert_eq!(s.sanitized().postpone_minutes, 5);
     }
 
     #[test]

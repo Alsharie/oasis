@@ -51,6 +51,8 @@ export interface Settings {
   postureNudges: boolean;
   reduceMotion: boolean;
   workspaceDone: boolean;
+  workspacePending: number[];
+  workspaceStep: number;
   nightLightWarned: boolean;
 }
 

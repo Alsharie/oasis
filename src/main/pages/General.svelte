@@ -29,8 +29,12 @@
   async function reset() {
     const ok = await ask('Delete all history and reset settings?', { title: 'Blinkwell', kind: 'warning', okLabel: 'Delete', cancelLabel: 'Cancel' });
     if (!ok) return;
-    onreset(await resetAllData());
-    note = 'All data deleted and settings reset.';
+    try {
+      onreset(await resetAllData());
+      note = 'All data deleted and settings reset.';
+    } catch (error) {
+      note = String(error);
+    }
   }
   let version = $state('');
   onMount(async () => (version = await getVersion()));
@@ -51,7 +55,7 @@
     <div>Reset<div class="sub">Deletes all history and puts every setting back to default</div></div>
     <button class="danger" onclick={reset}>Delete all data…</button>
   </div>
-  {#if note}<p class="note">{note}</p>{/if}
+  {#if note}<p class="note" role="status">{note}</p>{/if}
 </Card>
 <p class="version">Version {version} · Everything stays on this computer.</p>
 

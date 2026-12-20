@@ -1,15 +1,15 @@
 :root {
-  --bg: #0f172a;
-  --bg-deep: #0b1220;
-  --card: #1e293b;
-  --line: #1e293b;
-  --muted: #94a3b8;
-  --dim: #64748b;
-  --text: #e2e8f0;
-  --accent: #2dd4bf;
-  --accent-hi: #5eead4;
-  --accent-ink: #042f2e;
-  --violet: #a78bfa;
+  --bg: #101522;
+  --bg-deep: #0d111d;
+  --card: #1a2132;
+  --line: #2b3449;
+  --muted: #bbc5db;
+  --dim: #99a8c3;
+  --text: #f2f5ff;
+  --accent: #67e1c7;
+  --accent-hi: #85eed8;
+  --accent-ink: #092e2b;
+  --violet: #beb0ff;
   --overlay-bg: radial-gradient(circle at 50% 40%, #134e4a, #020617 70%);
   --font: 'Segoe UI Variable', 'Segoe UI', system-ui, sans-serif;
   color-scheme: dark;
@@ -28,3 +28,15 @@ html[data-reduce-motion] *:not(.player, .player *)::after {
   box-shadow: none !important;
   text-shadow: none !important;
 }
+
+
+.shell { font-size: 14px; scrollbar-color: #38445c transparent; scrollbar-width: thin; }
+.shell .content h2 { font-size: 24px; letter-spacing: -.6px; line-height: 32px; }
+.shell button:enabled:hover { filter: brightness(1.16); }
+.shell button:enabled:active { transform: translateY(1px); }
+.shell :focus-visible { outline: 2px solid var(--accent-hi); outline-offset: 3px; }
+.shell button:disabled { opacity: .55; cursor: default; }
+.shell .scene { background: #212747 url(/dusk.svg) right center / cover; border-radius: 18px; padding: 24px; color: white; }
+.shell .action { display: inline-flex; align-items: center; justify-content: center; gap: 7px; border-radius: 9px; background: #323c59; padding: 10px 14px; font-weight: 600; font-size: 13px; }
+.shell .action.primary { background: var(--accent); color: var(--accent-ink); }
+@media(max-width:830px) { .shell .scene { padding: 18px; background-position: 73% center; } }
