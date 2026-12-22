@@ -6,11 +6,26 @@
   import Overlay from '../../overlay/Overlay.svelte';
   import type { Preferences, Settings } from '$lib/types';
 
-  import { clearCustomChime, importChime, playChime } from '$lib/chime';
+  import { onDestroy } from 'svelte';
+  import { ambience, clearCustomChime, importChime, playChime } from '$lib/chime';
   let { settings, update, change }: { change:(p:Partial<Preferences>)=>void; settings: Settings; update: (p: Partial<Settings>) => void } = $props();
   const prefs = $derived(settings.wellness);
   let audioInput: HTMLInputElement;
   let audioMessage = $state('');
+  let stopPreview: (() => void) | undefined;
+  let previewTimer: ReturnType<typeof setTimeout>;
+  function cancelPreview() {
+    clearTimeout(previewTimer);
+    stopPreview?.();
+    stopPreview = undefined;
+  }
+  onDestroy(cancelPreview);
+  function chooseAmbient(ambient: Preferences['ambient']) {
+    cancelPreview();
+    change({ ambient });
+    stopPreview = ambience(ambient, prefs.intensity);
+    if (stopPreview) previewTimer = setTimeout(cancelPreview, 5000);
+  }
   async function chooseSound() {
     const file = audioInput.files?.[0];
     if (!file) return;
@@ -81,7 +96,7 @@
   </div>
   {#if audioMessage}<span role="status">{audioMessage}</span>{/if}
   <div class="row">Ambient sound
-    <Segmented options={[{"label":"Off","value":"off"},{"label":"Waves","value":"waves"},{"label":"Rain sounds","value":"rain"}]} value={prefs.ambient} onchange={ambient => { change({ambient});  }}/>
+    <Segmented options={[{"label":"Off","value":"off"},{"label":"Waves","value":"waves"},{"label":"Rain sounds","value":"rain"}]} value={prefs.ambient} onchange={chooseAmbient}/>
   </div>
   <div class="row">Sound intensity
     <Segmented options={[{"label":"Quiet","value":1},{"label":"Normal","value":2},{"label":"Strong","value":3}]} value={prefs.intensity} onchange={intensity => { change({intensity}); playChime('start',prefs.tone,intensity); }}/>

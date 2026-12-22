@@ -27,7 +27,7 @@ Oasis is a comfort and habit tool. It does not diagnose or treat anything; see a
 - In **Breaks**, set local work days and hours. Overnight shifts belong to their starting day. Matching start and end hours mean the whole selected day. Outside those hours scheduled breaks freeze. Windows microphone and presentation status are used for interruption detection, with no calendar access.
 - Optional adaptation shortens the short-break interval for tired eyes or ratings 1–2, and shortens enabled blink intervals for dryness. Each change is five minutes with a five-minute floor and lasts only for that local day. Warning signs override adaptation.
 - **Reports** shows seven days of active time, break completion, water and focus. Active time is an estimate from input recency while Oasis is running. It excludes breaks and idle periods after two minutes. Turn this counter off in Reports. Prior days without records cannot be reconstructed.
-- **Appearance** offers Lake, Aurora and Rain, a minimal timer, themes, sound levels, locally synthesized waves and rain, and WAV/MP3 chimes up to two seconds and 512 KB. WebView2 may require a click to enable sound. Relax and Stretch guides are available alongside Rest, Breathe and Blink. The movement prompts draw on [CCOHS workstation stretches](https://www.ccohs.ca/oshanswers/ergonomics/office/stretching.html).
+- **Appearance** offers Lake, Aurora and Rain, a minimal timer, themes, sound levels, [recorded chimes, waves and rain](static/audio/credits.txt), and WAV/MP3 chimes up to two seconds and 512 KB. WebView2 may require a click to enable sound. Relax and Stretch guides are available alongside Rest, Breathe and Blink. The movement prompts draw on [CCOHS workstation stretches](https://www.ccohs.ca/oshanswers/ergonomics/office/stretching.html).
 - In the main window, Alt+1, Alt+2 and Alt+3 open Overview, Focus & water and Reports. Alt+W logs a glass.
 
 ## Privacy
@@ -63,7 +63,7 @@ Debug builds never register themselves to start with Windows.
 pnpm tauri build
 ```
 
-Produces `src-tauri/target/release/bundle/nsis/Oasis_0.1.0_x64-setup.exe`, a per-user installer (no admin rights needed).
+Produces `src-tauri/target/release/bundle/nsis/Oasis_0.1.1_x64-setup.exe`, a per-user installer (no admin rights needed).
 
 ## Stack
 

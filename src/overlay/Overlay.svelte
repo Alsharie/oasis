@@ -78,7 +78,7 @@
   let lastCue: boolean | null = null;
   $effect(() => {
     const next = !current && !formOpen && interactive ? cue.rising : null;
-    if (next !== lastCue && lastCue !== null && next !== null && sounds && left > 1) {
+    if (next !== lastCue && lastCue !== null && next !== null && sounds && left > 5) {
       chime(next ? 'end' : 'start');
     }
     lastCue = next;
@@ -91,7 +91,16 @@
     guide = interactive ? s.breakGuide : 'rest';
   }
 
-  let endChimed = false;
+  // The overlay closes at zero, so the end chime marks the last second.
+  let lastSecond: number | undefined;
+  $effect(() => {
+    if (!interactive || !prefs || (!preview && !snap) || left === lastSecond) return;
+    lastSecond = left;
+    if (!sounds || left < 1 || left > 5) return;
+    if (left === 1) chime('end');
+    else playChime('tick', 'wood', prefs.intensity);
+  });
+
   function update(s: Snapshot) {
     if (s.phase !== 'breaking') return;
     snap = s;
@@ -102,10 +111,6 @@
         training = 'none';
         error = 'Couldn’t save the completed routine.';
       });
-    }
-    if (primary && sounds && !endChimed && left === 1) {
-      endChimed = true;
-      chime('end');
     }
   }
 
@@ -148,7 +153,7 @@
       if (!snap) update(initial);
       apply(prefs);
       if (!primary) return;
-      if (sounds && !chime('start')) {
+      if (sounds && left > 5 && !chime('start')) {
         sounds = false;
         audioBlocked = true;
       }
@@ -193,7 +198,7 @@
   <section>
     {#if current && settings}
       <div class="routine">
-        <ExercisePlayer step={routine[current.index]} stepElapsed={current.stepElapsed} seen={settings.seenExercises} {prefs} {sounds} reduceMotion={settings.reduceMotion}/>
+        <ExercisePlayer step={routine[current.index]} stepElapsed={current.stepElapsed} seen={settings.seenExercises} {prefs} sounds={sounds && left > 5} reduceMotion={settings.reduceMotion}/>
       </div>
       <div class="row">
         Exercise {current.index + 1} of {routine.length} · {formatClock(left)} left

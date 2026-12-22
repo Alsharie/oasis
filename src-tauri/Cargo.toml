@@ -1,6 +1,6 @@
 [package]
 name = "oasis"
-version = "0.1.0"
+version = "0.1.2"
 description = "Oasis — eye care for long screen days"
 authors = ["Oasis"]
 edition = "2024"

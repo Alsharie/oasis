@@ -1,0 +1,16 @@
+Oasis audio credits
+
+Rain by alex36917 https://freesound.org/people/alex36917/sounds/524605/
+Waves by Luftrum https://freesound.org/people/Luftrum/sounds/48412/
+Both CC BY, edited into loops by Porrumentzio for Blanket.
+https://github.com/rafaelmardojai/blanket/blob/master/SOUNDS_LICENSING.md
+https://github.com/rafaelmardojai/blanket/tree/master/data/resources/sounds
+The Ogg files are bundled unchanged from Blanket.
+
+Bell, Soft and Wood use VSCO 2 Community Edition by Versilian Studios
+https://github.com/sgossner/VSCO-2-CE/tree/master/Percussion
+CC0 1.0 https://creativecommons.org/publicdomain/zero/1.0/
+Bell - Glock/glock_medium_G4.wav
+Soft - Marimba/Marimba_hit_Outrigger_C4_loud_01.wav
+Wood - Xylo/Xylo_Medium_G3_ff_01_far.wav
+Trimmed, filtered, level-adjusted and faded for Oasis.

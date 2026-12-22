@@ -18,7 +18,7 @@ export async function importChime(file: File) {
   } finally { await ctx.close(); }
 }
 
-export function playChime(kind: 'start' | 'end', tone: Preferences['tone'] = 'bell', intensity = 2): boolean {
+export function playChime(kind: 'start' | 'end' | 'tick', tone: Preferences['tone'] = 'bell', intensity = 2): boolean {
   try {
     const ctx = new AudioContext();
     // Webviews may require a click before the first sound. Don't queue old cues.
@@ -27,69 +27,57 @@ export function playChime(kind: 'start' | 'end', tone: Preferences['tone'] = 'be
       return false;
     }
     const sample = tone === 'custom' ? localStorage.getItem(audioKey) : null;
-    if (sample) {
-      const buffer = Uint8Array.from(atob(sample), c => c.charCodeAt(0));
-      void ctx.decodeAudioData(buffer.buffer).then(decoded => {
-        const sound = ctx.createBufferSource();
-        sound.buffer = decoded;
-        sound.playbackRate.value = kind === 'start' ? 1 : 1.25;
-        const volume = ctx.createGain();
-        volume.gain.value = intensity * .15;
-        sound.connect(volume).connect(ctx.destination);
-        sound.onended = () => ctx.close();
-        sound.start();
-      }).catch(() => ctx.close());
-      return true;
-    }
-    const osc = ctx.createOscillator();
-    const gain = ctx.createGain();
-    osc.type = tone === 'wood' ? 'triangle' : 'sine';
-    const base = tone === 'soft' ? 330 : tone === 'wood' ? 490 : 660;
-    osc.frequency.value = kind === 'start' ? base : base * 4 / 3;
-    const t = ctx.currentTime;
-    gain.gain.setValueAtTime(0, t);
-    gain.gain.linearRampToValueAtTime(0.065 * intensity, t + (tone === 'wood' ? 0.008 : 0.04));
-    gain.gain.exponentialRampToValueAtTime(0.0001, t + (tone === 'wood' ? 0.16 : 0.3));
-    osc.connect(gain).connect(ctx.destination);
-    osc.start(t);
-    osc.stop(t + 0.32);
-    osc.onended = () => ctx.close();
+    const preset = tone === 'custom' ? 'bell' : tone;
+    const data = sample
+      ? Promise.resolve(Uint8Array.from(atob(sample), c => c.charCodeAt(0)).buffer)
+      : fetch(`/audio/${preset}.wav`).then(response => response.arrayBuffer());
+    void data.then(bytes => ctx.decodeAudioData(bytes)).then(decoded => {
+      const sound = ctx.createBufferSource();
+      sound.buffer = decoded;
+      if (kind === 'tick') sound.playbackRate.value = 1.5;
+      if (kind === 'end') sound.playbackRate.value = sample ? 1.25 : 4 / 3;
+      const volume = ctx.createGain();
+      volume.gain.value = intensity * (sample ? .15 : .22);
+      if (kind === 'tick') {
+        const now = ctx.currentTime;
+        volume.gain.setValueAtTime(intensity * .16, now);
+        volume.gain.exponentialRampToValueAtTime(.0001, now + .18);
+      }
+      sound.connect(volume).connect(ctx.destination);
+      sound.onended = () => ctx.close();
+      sound.start();
+    }).catch(() => ctx.close());
     return true;
   } catch {
     return false;
   }
 }
 
-
-// Filter a looping noise buffer. Slow gain modulation makes a swell for waves.
+// Stream the long stereo loops so a short break doesn't decode two minutes of audio.
 export function ambience(kind: Preferences['ambient'], intensity: number) {
   if (kind === 'off') return;
-  let ctx: AudioContext | undefined;
-  try {
-    ctx = new AudioContext();
-    if (ctx.state === 'suspended') { void ctx.close(); return; }
-    const source = ctx.createBufferSource();
-    const buffer = ctx.createBuffer(1, ctx.sampleRate * 4, ctx.sampleRate);
-    const data = buffer.getChannelData(0);
-    for (let i = 0; i < data.length; i++) data[i] = Math.random() * 2 - 1;
-    source.buffer = buffer;
-    source.loop = true;
-    const filter = ctx.createBiquadFilter();
-    filter.type = 'lowpass';
-    filter.frequency.value = kind === 'waves' ? 540 : 2600;
-    const volume = ctx.createGain();
-    const level = (kind === 'waves' ? .09 : .032) * intensity;
-    volume.gain.value = level;
-    if (kind === 'waves') {
-      const swell = ctx.createOscillator();
-      swell.frequency.value = .11;
-      const depth = ctx.createGain();
-      depth.gain.value = level * .75;
-      swell.connect(depth).connect(volume.gain);
-      swell.start();
-    }
-    source.connect(filter).connect(volume).connect(ctx.destination);
-    source.start();
-    return () => { void ctx?.close(); };
-  } catch { void ctx?.close(); }
+  const track = new Audio(`/audio/${kind}.ogg`);
+  track.loop = true;
+  track.volume = 0;
+  let timer: ReturnType<typeof setInterval>;
+  function fade(target: number) {
+    clearInterval(timer);
+    const start = track.volume;
+    const time = performance.now();
+    timer = setInterval(() => {
+      const progress = Math.min(1, (performance.now() - time) / 350);
+      track.volume = start + (target - start) * progress;
+      if (progress === 1) {
+        clearInterval(timer);
+        if (!target) track.pause();
+      }
+    }, 20);
+  }
+  track.onplaying = () => fade(intensity * .18);
+  void track.play().catch(() => clearInterval(timer));
+  return () => {
+    track.onplaying = null;
+    if (track.volume) fade(0);
+    else track.pause();
+  };
 }
